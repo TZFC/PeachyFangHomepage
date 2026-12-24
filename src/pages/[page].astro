@@ -1,0 +1,23 @@
+---
+import {
+  LOCALIZED_ROUTES,
+  SUPPORTED_LANGS,
+  detectPreferredLang,
+  createLangRedirectResponse,
+} from '../i18n/utils';
+
+export const prerender = false;
+
+const rawPage = (Astro.params.page || '').toLowerCase();
+
+if ((SUPPORTED_LANGS as readonly string[]).includes(rawPage)) {
+  return createLangRedirectResponse(`/${rawPage}/`, Astro.url);
+}
+
+if (LOCALIZED_ROUTES.has(rawPage)) {
+  const lang = detectPreferredLang(Astro.request);
+  return createLangRedirectResponse(`/${lang}/${rawPage}/`, Astro.url);
+}
+
+return new Response('Not Found', { status: 404 });
+---

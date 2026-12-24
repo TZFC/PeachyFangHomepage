@@ -118,13 +118,19 @@ const schemaMarkup = {
             });
         }
 
-        // Lang switch preference
+        // Lang switch preference (sync localStorage + cookie for server-side auto-routing)
+        const existingSavedLang = localStorage.getItem('siteLang');
+        if (existingSavedLang && (existingSavedLang === 'zh' || existingSavedLang === 'en') && !document.cookie.includes('siteLang=')) {
+            document.cookie = `siteLang=${existingSavedLang}; path=/; max-age=31536000; SameSite=Lax`;
+        }
+
         const langToggleBtn = document.getElementById('lang-toggle');
         if (langToggleBtn) {
             langToggleBtn.addEventListener('click', function() {
                 const href = langToggleBtn.getAttribute('href') || '';
                 const nextLangVal = new URL(href, window.location.origin).pathname.split('/')[1];
                 localStorage.setItem('siteLang', nextLangVal);
+                document.cookie = `siteLang=${nextLangVal}; path=/; max-age=31536000; SameSite=Lax`;
             });
         }
     </script>
