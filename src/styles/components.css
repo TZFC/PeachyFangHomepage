@@ -107,12 +107,25 @@
 }
 .nav-card-icon {
     font-size: 3.5em;
-    margin-bottom: 20px;
-    display: inline-block;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    z-index: 2;
     transition: transform 0.3s ease;
 }
+.nav-card-icon img {
+    width: 116px;
+    height: 116px;
+    object-fit: contain;
+    display: block;
+    filter: drop-shadow(0 6px 12px rgba(170, 114, 121, 0.16));
+    user-select: none;
+    -webkit-user-drag: none;
+}
 .nav-card:hover .nav-card-icon {
-    transform: scale(1.15) rotate(5deg);
+    transform: scale(1.1) rotate(3deg);
 }
 .nav-card-title {
     font-size: 1.4em;

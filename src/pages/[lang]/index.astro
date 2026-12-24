@@ -39,19 +39,25 @@ const translate = useTranslations(lang);
     <h2 class="explore-title">{lang === 'zh' ? '探索桃园' : 'Explore Peach Garden'}</h2>
     <div class="nav-cards-container">
       <a href={`/${lang}/photo/`} class="nav-card">
-        <div class="nav-card-icon">📸</div>
+        <div class="nav-card-icon">
+          <img src="/card_icon_photo.webp" alt={translate('cardPhotoTitle')} loading="eager" decoding="async" />
+        </div>
         <div class="nav-card-title">{translate('cardPhotoTitle')}</div>
         <div class="nav-card-desc">{translate('cardPhotoDesc')}</div>
       </a>
       
       <a href={`/${lang}/selfie/`} class="nav-card">
-        <div class="nav-card-icon">🤳</div>
+        <div class="nav-card-icon">
+          <img src="/card_icon_selfie.webp" alt={translate('cardSelfieTitle')} loading="eager" decoding="async" />
+        </div>
         <div class="nav-card-title">{translate('cardSelfieTitle')}</div>
         <div class="nav-card-desc">{translate('cardSelfieDesc')}</div>
       </a>
 
       <a href={`/${lang}/emoticons/`} class="nav-card">
-        <div class="nav-card-icon">😊</div>
+        <div class="nav-card-icon">
+          <img src="/card_icon_emoticons.webp" alt={translate('cardEmoticonsTitle')} loading="eager" decoding="async" />
+        </div>
         <div class="nav-card-title">{translate('cardEmoticonsTitle')}</div>
         <div class="nav-card-desc">{translate('cardEmoticonsDesc')}</div>
       </a>
