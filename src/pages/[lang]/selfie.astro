@@ -56,6 +56,7 @@ const initialFilter = filters[0] || '';
                 <img id="overlay" src={initialFilter} alt="AR Overlay" />
                 
                 <div id="shutter-flash" class="shutter-flash"></div>
+                <div id="zoom-indicator" class="zoom-indicator" aria-live="polite"></div>
 
                 <div class="swipe-hint">
                     <span class="swipe-arrow">→</span>
@@ -182,6 +183,31 @@ const initialFilter = filters[0] || '';
 
     .shutter-flash.active {
         animation: flash 0.1s ease-out;
+    }
+
+    .zoom-indicator {
+        position: absolute;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(26, 16, 18, 0.72);
+        color: #fff;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.85em;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        z-index: 6;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+    }
+
+    .zoom-indicator.visible {
+        opacity: 1;
     }
 
     @keyframes flash {
@@ -458,6 +484,7 @@ const initialFilter = filters[0] || '';
     const cameraContainer = document.getElementById('camera-container') as HTMLDivElement | null;
     const statusMsg = document.getElementById('status-msg') as HTMLDivElement | null;
     const flash = document.getElementById('shutter-flash') as HTMLDivElement | null;
+    const zoomIndicator = document.getElementById('zoom-indicator') as HTMLDivElement | null;
     const cameraSelect = document.getElementById('camera-select') as HTMLSelectElement | null;
 
     const modal = document.getElementById('capture-modal') as HTMLDivElement | null;
@@ -465,10 +492,98 @@ const initialFilter = filters[0] || '';
     const modalDownload = document.getElementById('modal-download') as HTMLButtonElement | null;
     const modalRetake = document.getElementById('modal-retake') as HTMLButtonElement | null;
 
+    interface ZoomCapabilityRange {
+        min?: number;
+        max?: number;
+        step?: number;
+    }
+
+    interface ZoomCapabilities extends MediaTrackCapabilities {
+        zoom?: ZoomCapabilityRange;
+    }
+
+    interface ZoomSettings extends MediaTrackSettings {
+        zoom?: number;
+    }
+
     const filters: string[] = JSON.parse(cameraContainer?.dataset.filters || "[]");
     let currentFilterIndex = 0;
     let lastCapturedDataUrl: string | null = null;
     let currentStream: MediaStream | null = null;
+
+    // Hardware camera zoom state (no digital CSS/canvas fallback)
+    let activeVideoTrack: MediaStreamTrack | null = null;
+    let zoomSupported = false;
+    let minZoom = 1;
+    let maxZoom = 1;
+    let zoomStep = 0.1;
+    let currentZoom = 1;
+    let isApplyingZoom = false;
+    let pendingZoom: number | null = null;
+    let zoomHideTimer: number | null = null;
+
+    function showZoomIndicator(zoomValue: number) {
+        if (!zoomIndicator) return;
+        zoomIndicator.textContent = `${zoomValue.toFixed(1)}×`;
+        zoomIndicator.classList.add('visible');
+        if (zoomHideTimer !== null) {
+            window.clearTimeout(zoomHideTimer);
+        }
+        zoomHideTimer = window.setTimeout(() => {
+            zoomIndicator.classList.remove('visible');
+        }, 1200);
+    }
+
+    async function applyHardwareZoomQueue() {
+        if (isApplyingZoom || pendingZoom === null || !activeVideoTrack || !zoomSupported) return;
+        isApplyingZoom = true;
+        while (pendingZoom !== null && activeVideoTrack && activeVideoTrack.readyState === 'live') {
+            const targetZoom = pendingZoom;
+            pendingZoom = null;
+            try {
+                await activeVideoTrack.applyConstraints({
+                    advanced: [{ zoom: targetZoom } as MediaTrackConstraintSet]
+                });
+                currentZoom = targetZoom;
+            } catch (err) {
+                console.warn('Hardware zoom constraint failed:', err);
+                break;
+            }
+        }
+        isApplyingZoom = false;
+    }
+
+    function requestHardwareZoom(targetZoom: number) {
+        if (!zoomSupported || !activeVideoTrack) return;
+        let clamped = Math.min(maxZoom, Math.max(minZoom, targetZoom));
+        if (zoomStep > 0) {
+            clamped = minZoom + Math.round((clamped - minZoom) / zoomStep) * zoomStep;
+            clamped = Math.min(maxZoom, Math.max(minZoom, Number(clamped.toFixed(4))));
+        }
+        showZoomIndicator(clamped);
+        if (Math.abs(clamped - currentZoom) < 0.001 && pendingZoom === null) return;
+        pendingZoom = clamped;
+        void applyHardwareZoomQueue();
+    }
+
+    function configureHardwareZoom(track: MediaStreamTrack) {
+        activeVideoTrack = track;
+        zoomSupported = false;
+        pendingZoom = null;
+        if (zoomIndicator) zoomIndicator.classList.remove('visible');
+
+        if (typeof track.getCapabilities !== 'function') return;
+        const capabilities = track.getCapabilities() as ZoomCapabilities;
+        const zoomCap = capabilities.zoom;
+        if (zoomCap && typeof zoomCap.min === 'number' && typeof zoomCap.max === 'number' && zoomCap.max > zoomCap.min) {
+            zoomSupported = true;
+            minZoom = zoomCap.min;
+            maxZoom = zoomCap.max;
+            zoomStep = typeof zoomCap.step === 'number' && zoomCap.step > 0 ? zoomCap.step : 0.1;
+            const settings = track.getSettings() as ZoomSettings;
+            currentZoom = typeof settings.zoom === 'number' ? settings.zoom : minZoom;
+        }
+    }
 
     async function initCamera(deviceId: string | null = null) {
         const requestingText = cameraContainer?.dataset.requesting || "Requesting camera access...";
@@ -477,6 +592,9 @@ const initialFilter = filters[0] || '';
         if (currentStream) {
             currentStream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
         }
+        activeVideoTrack = null;
+        zoomSupported = false;
+        pendingZoom = null;
 
         const constraints: MediaStreamConstraints = {
             video: {
@@ -495,6 +613,7 @@ const initialFilter = filters[0] || '';
 
             const track = currentStream.getVideoTracks()[0];
             const settings = track.getSettings();
+            configureHardwareZoom(track);
             
             const label = track.label.toLowerCase();
             const isFront = settings.facingMode === 'user' || label.includes('front') || label.includes('selfie') || (!deviceId && !settings.facingMode);
@@ -563,16 +682,53 @@ const initialFilter = filters[0] || '';
 
     let touchstartX = 0;
     let touchendX = 0;
+    let isPinching = false;
+    let pinchStartDistance = 0;
+    let pinchStartZoom = 1;
+
+    function getTouchDistance(t1: Touch, t2: Touch): number {
+        return Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+    }
 
     if (cameraContainer) {
         cameraContainer.addEventListener('touchstart', e => {
-            touchstartX = e.changedTouches[0].screenX;
-        }, { passive: true });
+            if (e.touches.length === 2) {
+                isPinching = true;
+                if (zoomSupported) {
+                    e.preventDefault();
+                    pinchStartDistance = getTouchDistance(e.touches[0], e.touches[1]);
+                    pinchStartZoom = currentZoom;
+                }
+            } else if (e.touches.length === 1 && !isPinching) {
+                touchstartX = e.touches[0].screenX;
+            }
+        }, { passive: false });
+
+        cameraContainer.addEventListener('touchmove', e => {
+            if (isPinching && e.touches.length === 2 && zoomSupported && pinchStartDistance > 0) {
+                e.preventDefault();
+                const dist = getTouchDistance(e.touches[0], e.touches[1]);
+                const scale = dist / pinchStartDistance;
+                requestHardwareZoom(pinchStartZoom * scale);
+            }
+        }, { passive: false });
 
         cameraContainer.addEventListener('touchend', e => {
+            if (isPinching) {
+                if (e.touches.length === 0) {
+                    isPinching = false;
+                    pinchStartDistance = 0;
+                }
+                return;
+            }
             touchendX = e.changedTouches[0].screenX;
             if (touchendX > touchstartX + 50) switchFilter(1);
             else if (touchendX < touchstartX - 50) switchFilter(-1);
+        }, { passive: true });
+
+        cameraContainer.addEventListener('touchcancel', () => {
+            isPinching = false;
+            pinchStartDistance = 0;
         }, { passive: true });
     }
 
