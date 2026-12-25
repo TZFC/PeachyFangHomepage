@@ -9,13 +9,18 @@ export const GET: APIRoute = async (context) => {
 
   if (!previewStore) {
     // Local dev fallback list
-    const mockPhotos = [
+    const mockKeys = [
       "full_body-moon-warewolf-side_facing-shadow-crawling-sailor_uniform-mountain.png",
       "half_body-sakura-kimono-portrait-standing-smiling-spring_garden.png",
       "chibi-sweet_peach-maid_dress-winking-holding_tray-cafe.png",
       "landscape-sunset-sea-beach-clouds-peaceful.png",
       "cyberpunk-neon-hud-night_city-futuristic_mask-headshot.png"
     ];
+    const mockPhotos = mockKeys.map((key) => ({
+      key,
+      previewUrl: `/api/photo?key=${encodeURIComponent(key)}&type=preview`,
+      fullUrl: `/api/photo?key=${encodeURIComponent(key)}&type=full`
+    }));
     return new Response(JSON.stringify(mockPhotos), {
       headers: {
         'Content-Type': 'application/json',
@@ -34,8 +39,24 @@ export const GET: APIRoute = async (context) => {
 
   try {
     const listResult = await previewStore.list();
-    const keys = listResult.objects.map((obj: any) => obj.key);
-    const response = new Response(JSON.stringify(keys), {
+    const requestUrl = new URL(context.request.url);
+    const photos = listResult.objects.map((obj: any) => {
+      const encodedPath = '/' + obj.key.split('/').map(encodeURIComponent).join('/');
+      const previewUrl = new URL(requestUrl.origin);
+      previewUrl.hostname = 'preview.peachyfang.muxiaokong.com';
+      previewUrl.pathname = encodedPath;
+
+      const fullUrl = new URL(requestUrl.origin);
+      fullUrl.hostname = 'full.peachyfang.muxiaokong.com';
+      fullUrl.pathname = encodedPath;
+
+      return {
+        key: obj.key,
+        previewUrl: previewUrl.toString(),
+        fullUrl: fullUrl.toString()
+      };
+    });
+    const response = new Response(JSON.stringify(photos), {
       headers: {
         'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*',

@@ -361,7 +361,13 @@ const translate = useTranslations(lang);
 </style>
 
 <script>
-  let allPhotos: string[] = [];
+  interface PhotoItem {
+    key: string;
+    previewUrl: string;
+    fullUrl: string;
+  }
+
+  let allPhotos: PhotoItem[] = [];
 
   const grid = document.getElementById('gallery-grid') as HTMLDivElement | null;
   const spinner = document.getElementById('loading-spinner') as HTMLDivElement | null;
@@ -370,12 +376,26 @@ const translate = useTranslations(lang);
   const noResults = document.getElementById('no-results') as HTMLDivElement | null;
   const toast = document.getElementById('toast') as HTMLDivElement | null;
 
+  function normalizePhotos(raw: Array<string | PhotoItem>): PhotoItem[] {
+    return raw.map((item) => {
+      if (typeof item === 'string') {
+        return {
+          key: item,
+          previewUrl: `/api/photo?key=${encodeURIComponent(item)}&type=preview`,
+          fullUrl: `/api/photo?key=${encodeURIComponent(item)}&type=full`
+        };
+      }
+      return item;
+    });
+  }
+
   // Load photos from API
   async function loadPhotos() {
     try {
       const response = await fetch('/api/photos');
       if (!response.ok) throw new Error("Failed to load photos");
-      allPhotos = response.ok ? await response.json() : [];
+      const raw = await response.json();
+      allPhotos = normalizePhotos(Array.isArray(raw) ? raw : []);
       renderPhotos(allPhotos);
     } catch (err) {
       console.error(err);
@@ -386,7 +406,7 @@ const translate = useTranslations(lang);
     }
   }
 
-  function renderPhotos(photos: string[]) {
+  function renderPhotos(photos: PhotoItem[]) {
     if (spinner) spinner.style.display = 'none';
     if (!grid) return;
     
@@ -404,7 +424,8 @@ const translate = useTranslations(lang);
     const labelCopy = grid.dataset.labelcopy || "Copy PNG";
     const labelDownload = grid.dataset.labeldownload || "Download";
 
-    photos.forEach((filename: string) => {
+    photos.forEach((photo: PhotoItem) => {
+      const filename = photo.key;
       const isLandscape = filename.includes('landscape') || filename.includes('scene') || filename.includes('beach');
       
       const container = document.createElement('div');
@@ -418,7 +439,7 @@ const translate = useTranslations(lang);
 
       container.innerHTML = `
         <div class="photo-card-wrapper ${isLandscape ? 'landscape' : ''}">
-          <img src="/api/photo?key=${encodeURIComponent(filename)}&type=preview" alt="Preview of ${filename}" class="photo-image" loading="lazy" />
+          <img src="${photo.previewUrl}" alt="Preview of ${filename}" class="photo-image" loading="lazy" decoding="async" />
           <div class="photo-tags-overlay">
             ${tagSpans}
           </div>
@@ -428,7 +449,7 @@ const translate = useTranslations(lang);
           <button class="action-btn copy" title="Copy preview as PNG to clipboard">
             <span class="btn-icon">📋</span> ${labelCopy}
           </button>
-          <a class="action-btn download" href="/api/photo?key=${encodeURIComponent(filename)}&type=full" download="${filename}" title="Download original photo">
+          <a class="action-btn download" href="${photo.fullUrl}" download="${filename}" target="_blank" rel="noopener" title="Download original photo">
             <span class="btn-icon">💾</span> ${labelDownload}
           </a>
         </div>
@@ -462,8 +483,7 @@ const translate = useTranslations(lang);
           copyBtn.innerHTML = `<span class="btn-icon">⏳</span> ...`;
 
           try {
-            const imageUrl = `/api/photo?key=${encodeURIComponent(filename)}&type=preview`;
-            const res = await fetch(imageUrl);
+            const res = await fetch(photo.previewUrl);
             const blob = await res.blob();
 
             const img = new Image();
@@ -523,6 +543,36 @@ const translate = useTranslations(lang);
         });
       }
 
+      // Handle cross-origin full-res download via blob so browser downloads instead of navigating
+      const downloadLink = container.querySelector('.action-btn.download') as HTMLAnchorElement | null;
+      if (downloadLink) {
+        downloadLink.addEventListener('click', async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const originalHtml = downloadLink.innerHTML;
+          downloadLink.innerHTML = `<span class="btn-icon">⏳</span> ...`;
+          try {
+            const res = await fetch(photo.fullUrl);
+            if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+            const blob = await res.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            const tempLink = document.createElement('a');
+            tempLink.href = blobUrl;
+            tempLink.download = filename;
+            document.body.appendChild(tempLink);
+            tempLink.click();
+            document.body.removeChild(tempLink);
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+            container.classList.remove('selected');
+          } catch (err) {
+            console.warn("Blob download failed, opening original URL:", err);
+            window.open(photo.fullUrl, '_blank', 'noopener');
+          } finally {
+            downloadLink.innerHTML = originalHtml;
+          }
+        });
+      }
+
       grid.appendChild(container);
     });
   }
@@ -541,8 +591,8 @@ const translate = useTranslations(lang);
     if (clearBtn) clearBtn.style.display = 'block';
     const terms = query.split(/\s+/).filter(t => t.length > 0);
 
-    const filtered = allPhotos.filter((filename: string) => {
-      const cleanName = filename.toLowerCase().replace(/\.[^/.]+$/, "");
+    const filtered = allPhotos.filter((photo: PhotoItem) => {
+      const cleanName = photo.key.toLowerCase().replace(/\.[^/.]+$/, "");
       const tags = cleanName.split("-");
       return terms.every(term => {
         return tags.some(tag => tag.includes(term) || term.includes(tag));
