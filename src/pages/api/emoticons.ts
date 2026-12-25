@@ -117,6 +117,22 @@ export const GET: APIRoute = async (context) => {
     });
   }
 
+  const edgeCache = (globalThis as any).caches?.default;
+  const cacheKey = new Request(context.request.url, { method: 'GET' });
+  if (edgeCache) {
+    const cached = await edgeCache.match(cacheKey);
+    if (cached) {
+      if (fileName) {
+        const reqEtag = context.request.headers.get('if-none-match');
+        const cachedEtag = cached.headers.get('etag');
+        if (reqEtag && cachedEtag && reqEtag === cachedEtag) {
+          return new Response(null, { status: 304, headers: cached.headers });
+        }
+      }
+      return cached;
+    }
+  }
+
   // Handle R2 backend serving
   if (fileName) {
     try {
@@ -130,7 +146,16 @@ export const GET: APIRoute = async (context) => {
       headers.set('etag', object.httpEtag);
       headers.set('Cache-Control', 'public, max-age=31536000, immutable');
 
-      return new Response(object.body, { headers });
+      const reqEtag = context.request.headers.get('if-none-match');
+      if (reqEtag && reqEtag === object.httpEtag) {
+        return new Response(null, { status: 304, headers });
+      }
+
+      const response = new Response(object.body, { headers });
+      if (edgeCache) {
+        await edgeCache.put(cacheKey, response.clone());
+      }
+      return response;
     } catch (err: any) {
       return new Response(err.message, { status: 500 });
     }
@@ -146,12 +171,16 @@ export const GET: APIRoute = async (context) => {
         url: `/api/emoticons?file=${encodeURIComponent(obj.key)}`
       }));
 
-    return new Response(JSON.stringify(emoticonFiles), {
+    const response = new Response(JSON.stringify(emoticonFiles), {
       headers: {
         'Content-Type': 'application/json',
-        'Cache-Control': 'public, max-age=3600'
+        'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600'
       }
     });
+    if (edgeCache) {
+      await edgeCache.put(cacheKey, response.clone());
+    }
+    return response;
   } catch (err: any) {
     return new Response(JSON.stringify({ error: err.message }), {
       status: 500,

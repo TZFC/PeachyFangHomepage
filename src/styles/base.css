@@ -11,7 +11,7 @@
     --blur-core-shadow: rgba(170, 114, 121, 0.1);
 }
 
-body.dark-mode {
+html.dark-mode {
     --primary-color: #ff5c8a;
     --primary-hover: #fd9594;
     --bg-color: #1a1012;

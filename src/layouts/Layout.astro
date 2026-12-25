@@ -50,10 +50,20 @@ const schemaMarkup = {
     <meta property="og:url" content={canonicalURL} />
     <link rel="canonical" href={canonicalURL} />
     
-    <!-- Fonts -->
+    <!-- Prevent dark-mode flash before first paint -->
+    <script is:inline>
+        (function() {
+            const savedTheme = localStorage.getItem('siteTheme');
+            const isDark = savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (isDark) document.documentElement.classList.add('dark-mode');
+        })();
+    </script>
+
+    <!-- Fonts (non-blocking so slow/blocked Google Fonts never stall first paint) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet"></noscript>
     
     <meta name="theme-color" content="#ff3e72" />
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -89,21 +99,14 @@ const schemaMarkup = {
     <script is:inline>
         // --- Theme Management ---
         const themeToggleBtn = document.getElementById('theme-toggle');
-        const savedTheme = localStorage.getItem('siteTheme');
-        
-        let isDark;
-        if (savedTheme) {
-            isDark = savedTheme === 'dark';
-        } else {
-            isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        }
-        
+        let isDark = document.documentElement.classList.contains('dark-mode');
+
         function applyTheme() {
             if (isDark) {
-                document.body.classList.add('dark-mode');
+                document.documentElement.classList.add('dark-mode');
                 if (themeToggleBtn) themeToggleBtn.innerText = '☀️';
             } else {
-                document.body.classList.remove('dark-mode');
+                document.documentElement.classList.remove('dark-mode');
                 if (themeToggleBtn) themeToggleBtn.innerText = '🌙';
             }
         }

@@ -16,15 +16,15 @@ const translate = useTranslations(lang);
 
 <Layout title={translate('title')}>
   <div class="home-edge-decor" aria-hidden="true">
-    <img src="/peachy_peek_right.webp" alt="" class="edge-peachy edge-peachy-right" loading="eager" decoding="async" />
-    <img src="/peachy_sneak_left.webp" alt="" class="edge-peachy edge-peachy-left" loading="eager" decoding="async" />
+    <img src="/peachy_peek_right.webp" alt="" class="edge-peachy edge-peachy-right" loading="eager" decoding="async" fetchpriority="low" />
+    <img src="/peachy_sneak_left.webp" alt="" class="edge-peachy edge-peachy-left" loading="eager" decoding="async" fetchpriority="low" />
   </div>
 
   <div class="container">
     <div class="header">
       <div class="avatar-container">
         <div class="avatar-glow"></div>
-        <img src="/avatar_peachy.webp" alt="PeachyFang Avatar" class="avatar" />
+        <img src="/avatar_peachy.webp" alt="PeachyFang Avatar" class="avatar" fetchpriority="high" decoding="async" />
       </div>
       <h1>{lang === 'zh' ? '天子方辰 PeachyFang' : 'PeachyFang (天子方辰)'}</h1>
       <p class="bio" set:html={translate('desc')}></p>

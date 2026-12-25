@@ -473,7 +473,7 @@ const initialFilter = filters[0] || '';
             background: rgba(241, 215, 220, 0.6);
             border-color: rgba(255, 62, 114, 0.4);
         }
-        body.dark-mode .nav-arrow {
+        html.dark-mode .nav-arrow {
             background: rgba(74, 44, 48, 0.6);
             border-color: rgba(255, 62, 114, 0.3);
         }
@@ -905,5 +905,21 @@ const initialFilter = filters[0] || '';
         });
     }
 
-    initCamera();
+    function preloadFilters() {
+        const rest = filters.slice(1);
+        const start = () => {
+            rest.forEach((src) => {
+                const img = new Image();
+                img.decoding = 'async';
+                img.src = src;
+            });
+        };
+        if ('requestIdleCallback' in window) {
+            (window as any).requestIdleCallback(start, { timeout: 2000 });
+        } else {
+            window.setTimeout(start, 400);
+        }
+    }
+
+    initCamera().finally(preloadFilters);
 </script>

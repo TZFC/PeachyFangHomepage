@@ -76,6 +76,20 @@ export const GET: APIRoute = async (context) => {
     });
   }
 
+  const edgeCache = (globalThis as any).caches?.default;
+  const cacheKey = new Request(context.request.url, { method: 'GET' });
+  if (edgeCache) {
+    const cached = await edgeCache.match(cacheKey);
+    if (cached) {
+      const reqEtag = context.request.headers.get('if-none-match');
+      const cachedEtag = cached.headers.get('etag');
+      if (reqEtag && cachedEtag && reqEtag === cachedEtag) {
+        return new Response(null, { status: 304, headers: cached.headers });
+      }
+      return cached;
+    }
+  }
+
   try {
     const object = await bucket.get(key);
     if (!object) {
@@ -85,7 +99,7 @@ export const GET: APIRoute = async (context) => {
     const headers = new Headers();
     object.writeHttpMetadata(headers);
     headers.set("etag", object.httpEtag);
-    headers.set("Cache-Control", "public, max-age=86400");
+    headers.set("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
     
     // Serve with correct mime type
     if (type === 'preview') {
@@ -94,7 +108,16 @@ export const GET: APIRoute = async (context) => {
       headers.set("content-type", "image/png");
     }
 
-    return new Response(object.body, { headers });
+    const reqEtag = context.request.headers.get('if-none-match');
+    if (reqEtag && reqEtag === object.httpEtag) {
+      return new Response(null, { status: 304, headers });
+    }
+
+    const response = new Response(object.body, { headers });
+    if (edgeCache) {
+      await edgeCache.put(cacheKey, response.clone());
+    }
+    return response;
   } catch (err: any) {
     return new Response(err.message, { status: 500 });
   }
