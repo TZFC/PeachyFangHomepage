@@ -189,7 +189,7 @@ const translate = useTranslations(lang);
                 const name = rawName.split('.').slice(0, -1).join('.').replace(/_/g, ' ');
 
                 card.innerHTML = `
-                    <img src="${emo.url}" alt="${name}" loading="lazy">
+                    <img src="${emo.url}" alt="${name}" loading="lazy" decoding="async">
                     <div class="emoticon-name">${name}</div>
                 `;
 
@@ -237,7 +237,8 @@ const translate = useTranslations(lang);
                         }
 
                         // Fallback to copying URL text
-                        await navigator.clipboard.writeText(window.location.origin + emo.url);
+                        const shareUrl = new URL(emo.url, window.location.origin).href;
+                        await navigator.clipboard.writeText(shareUrl);
                         if (toast) {
                             const linkCopiedText = toast.dataset.linkcopied || 'Link copied!';
                             toast.innerText = linkCopiedText;

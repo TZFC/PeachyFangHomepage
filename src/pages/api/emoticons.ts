@@ -164,12 +164,18 @@ export const GET: APIRoute = async (context) => {
   // Handle R2 listing
   try {
     const list = await emoticonsStore.list();
+    const requestUrl = new URL(context.request.url);
     const emoticonFiles = list.objects
       .filter((obj: any) => obj.key.toLowerCase().endsWith('.png') || obj.key.toLowerCase().endsWith('.webp') || obj.key.toLowerCase().endsWith('.gif'))
-      .map((obj: any) => ({
-        key: obj.key,
-        url: `/api/emoticons?file=${encodeURIComponent(obj.key)}`
-      }));
+      .map((obj: any) => {
+        const assetUrl = new URL(requestUrl.origin);
+        assetUrl.hostname = 'emoticons.peachyfang.muxiaokong.com';
+        assetUrl.pathname = '/' + obj.key.split('/').map(encodeURIComponent).join('/');
+        return {
+          key: obj.key,
+          url: assetUrl.toString()
+        };
+      });
 
     const response = new Response(JSON.stringify(emoticonFiles), {
       headers: {
