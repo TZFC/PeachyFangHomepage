@@ -46,7 +46,10 @@ const zhDict = {
     navSelfie: "合影相机",
     navEmoticons: "表情包",
     navAriaLabel: "主导航",
-    jumpToChibi: "360° Q版手办"
+    jumpToChibi: "360° Q版手办",
+    footerCopyright: "天子方辰 PeachyFang © 2026",
+    footerUpdated: "最后更新于 2026年12月26日",
+    footerContactPrefix: "遇到技术问题？请联系 "
 };
 
 const enDict = {
@@ -90,7 +93,10 @@ const enDict = {
     navSelfie: "AR Camera",
     navEmoticons: "Emoticons",
     navAriaLabel: "Primary navigation",
-    jumpToChibi: "360° Chibi"
+    jumpToChibi: "360° Chibi",
+    footerCopyright: "PeachyFang © 2026",
+    footerUpdated: "Last updated 2026 Dec. 26",
+    footerContactPrefix: "Technical problem? Contact "
 };
 
 export const ui = {
