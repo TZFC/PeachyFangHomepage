@@ -914,8 +914,9 @@ const initialFilter = filters[0] || '';
                 img.src = src;
             });
         };
-        if ('requestIdleCallback' in window) {
-            (window as any).requestIdleCallback(start, { timeout: 2000 });
+        const ric = (window as any).requestIdleCallback;
+        if (typeof ric === 'function') {
+            ric(start, { timeout: 2000 });
         } else {
             window.setTimeout(start, 400);
         }

@@ -264,8 +264,9 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       }
     }
 
-    if ('requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(startLowPreload, { timeout: 1500 });
+    const ric = (window as any).requestIdleCallback;
+    if (typeof ric === 'function') {
+      ric(startLowPreload, { timeout: 1500 });
     } else {
       window.setTimeout(startLowPreload, 300);
     }
