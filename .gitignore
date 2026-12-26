@@ -2,3 +2,4 @@ node_modules/
 dist/
 .astro/
 /orbital_renders/
+/orbital_renders_full_webp/

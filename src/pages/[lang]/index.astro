@@ -42,7 +42,7 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       </div>
     </div>
 
-    <section class="chibi-orbit-section" aria-label={translate('chibiTitle')}>
+    <section class="chibi-orbit-section" id="chibi-orbit-section" aria-label={translate('chibiTitle')}>
       <div class="chibi-orbit-header">
         <h2 class="chibi-orbit-title">{translate('chibiTitle')}</h2>
         <div class="chibi-orbit-controls">
@@ -55,6 +55,16 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
             data-label-pause={translate('chibiPauseSpin')}
           >
             ↻ {translate('chibiAutoSpin')}
+          </button>
+          <button
+            type="button"
+            class="chibi-expand-btn"
+            id="chibi-expand-btn"
+            aria-expanded="false"
+            data-label-expand={translate('chibiExpand')}
+            data-label-collapse={translate('chibiCollapse')}
+          >
+            ⛶ {translate('chibiExpand')}
           </button>
         </div>
       </div>
@@ -69,6 +79,7 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
         aria-valuemax="350"
         aria-valuenow="0"
         data-frames={JSON.stringify(orbitFrames)}
+        data-hd-host="peachyassets.peachyfang.muxiaokong.com"
       >
         <div class="chibi-pedestal" aria-hidden="true"></div>
         <img
@@ -76,8 +87,8 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
           class="chibi-orbit-img"
           src={orbitFrames[0]}
           alt={translate('chibiTitle')}
-          width="800"
-          height="633"
+          width="512"
+          height="405"
           decoding="async"
           draggable="false"
         />
@@ -117,17 +128,34 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
 </Layout>
 
 <script>
+  const section = document.getElementById('chibi-orbit-section') as HTMLElement | null;
   const stage = document.getElementById('chibi-orbit-stage') as HTMLDivElement | null;
   const orbitImg = document.getElementById('chibi-orbit-img') as HTMLImageElement | null;
   const angleBadge = document.getElementById('chibi-angle-badge') as HTMLSpanElement | null;
   const spinBtn = document.getElementById('chibi-spin-btn') as HTMLButtonElement | null;
+  const expandBtn = document.getElementById('chibi-expand-btn') as HTMLButtonElement | null;
   const dragHint = document.getElementById('chibi-drag-hint') as HTMLDivElement | null;
 
   if (stage && orbitImg) {
     const frames: string[] = JSON.parse(stage.dataset.frames || '[]');
+    const hdHost = stage.dataset.hdHost || '';
     const total = frames.length;
-    const preloaded: Array<HTMLImageElement | null> = new Array(total).fill(null);
-    let preloadStarted = false;
+
+    const hdFrames: string[] = frames.map((path) => {
+      if (!hdHost) return path;
+      const u = new URL(window.location.origin);
+      u.hostname = hdHost;
+      u.pathname = path;
+      return u.toString();
+    });
+
+    const preloadedLow: Array<HTMLImageElement | null> = new Array(total).fill(null);
+    const hdReady: boolean[] = new Array(total).fill(false);
+    const hdLoading: Array<HTMLImageElement | null> = new Array(total).fill(null);
+
+    let lowPreloadStarted = false;
+    let hdPreloadStarted = false;
+    let hasInteracted = false;
 
     let currentFrame = 0;
     let isDragging = false;
@@ -139,27 +167,54 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
     let inertiaRaf: number | null = null;
     let autoSpinTimer: number | null = null;
     let isAutoSpinning = false;
+    let isExpanded = false;
+    let hdSettleTimer: number | null = null;
     const pixelsPerFrame = 11;
 
     function normalizeIndex(idx: number): number {
       return ((idx % total) + total) % total;
     }
 
-    function renderFrame(idx: number) {
-      if (total === 0) return;
-      const next = normalizeIndex(idx);
-      if (next === currentFrame) return;
-      currentFrame = next;
-      orbitImg!.src = frames[currentFrame];
-      const deg = currentFrame * 10;
-      if (angleBadge) angleBadge.textContent = `${deg}°`;
-      stage!.setAttribute('aria-valuenow', String(deg));
+    function requestHdFrame(idx: number) {
+      if (!hdHost || total === 0) return;
+      const target = normalizeIndex(idx);
+      if (hdReady[target]) {
+        if (currentFrame === target && orbitImg!.src !== hdFrames[target]) {
+          orbitImg!.src = hdFrames[target];
+        }
+        return;
+      }
+      if (hdLoading[target]) return;
+
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        hdReady[target] = true;
+        if (currentFrame === target) {
+          orbitImg!.src = hdFrames[target];
+        }
+      };
+      img.onerror = () => {
+        hdLoading[target] = null;
+      };
+      img.src = hdFrames[target];
+      hdLoading[target] = img;
     }
 
-    function startPreload() {
-      if (preloadStarted || total <= 1) return;
-      preloadStarted = true;
-      // Coarse-to-fine order so dragging feels smooth immediately
+    function scheduleHdUpgrade(delayMs = 120) {
+      if (!hasInteracted) return;
+      if (hdSettleTimer !== null) {
+        window.clearTimeout(hdSettleTimer);
+      }
+      hdSettleTimer = window.setTimeout(() => {
+        hdSettleTimer = null;
+        requestHdFrame(currentFrame);
+      }, delayMs);
+    }
+
+    function startLowPreload() {
+      if (lowPreloadStarted || total <= 1) return;
+      lowPreloadStarted = true;
       const order: number[] = [];
       const seen = new Set<number>([0]);
       for (const stride of [4, 2, 1]) {
@@ -174,20 +229,59 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
         const img = new Image();
         img.decoding = 'async';
         img.src = frames[i];
-        preloaded[i] = img;
+        preloadedLow[i] = img;
       });
     }
 
+    function startHdPreloadAll() {
+      if (hdPreloadStarted || !hdHost || total === 0) return;
+      hdPreloadStarted = true;
+      const order: number[] = [currentFrame];
+      const seen = new Set<number>([currentFrame]);
+      for (const stride of [4, 2, 1]) {
+        for (let i = 0; i < total; i += stride) {
+          const idx = normalizeIndex(currentFrame + i);
+          if (!seen.has(idx)) {
+            seen.add(idx);
+            order.push(idx);
+          }
+        }
+      }
+      order.forEach((i) => requestHdFrame(i));
+    }
+
+    function renderFrame(idx: number) {
+      if (total === 0) return;
+      const next = normalizeIndex(idx);
+      if (next === currentFrame) return;
+      currentFrame = next;
+      orbitImg!.src = hdReady[currentFrame] ? hdFrames[currentFrame] : frames[currentFrame];
+      const deg = currentFrame * 10;
+      if (angleBadge) angleBadge.textContent = `${deg}°`;
+      stage!.setAttribute('aria-valuenow', String(deg));
+      if (hasInteracted && !isDragging && !isAutoSpinning) {
+        scheduleHdUpgrade(120);
+      }
+    }
+
     if ('requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(startPreload, { timeout: 1500 });
+      (window as any).requestIdleCallback(startLowPreload, { timeout: 1500 });
     } else {
-      window.setTimeout(startPreload, 300);
+      window.setTimeout(startLowPreload, 300);
     }
 
     function stopInertia() {
       if (inertiaRaf !== null) {
         cancelAnimationFrame(inertiaRaf);
         inertiaRaf = null;
+      }
+    }
+
+    function markInteracted() {
+      if (!hasInteracted) {
+        hasInteracted = true;
+        startLowPreload();
+        startHdPreloadAll();
       }
     }
 
@@ -205,11 +299,33 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
         spinBtn.textContent = enabled ? `⏸ ${label}` : `↻ ${label}`;
       }
       if (enabled) {
-        startPreload();
+        markInteracted();
         stopInertia();
         autoSpinTimer = window.setInterval(() => {
           renderFrame(currentFrame + 1);
         }, 90);
+      } else if (hasInteracted) {
+        scheduleHdUpgrade(60);
+      }
+    }
+
+    function setExpanded(expanded: boolean) {
+      if (!section) return;
+      isExpanded = expanded;
+      section.classList.toggle('expanded', expanded);
+      document.body.style.overflow = expanded ? 'hidden' : '';
+      if (expandBtn) {
+        expandBtn.classList.toggle('active', expanded);
+        expandBtn.setAttribute('aria-expanded', String(expanded));
+        const label = expanded
+          ? (expandBtn.dataset.labelCollapse || 'Close')
+          : (expandBtn.dataset.labelExpand || 'Expand');
+        expandBtn.textContent = expanded ? `✕ ${label}` : `⛶ ${label}`;
+      }
+      if (expanded) {
+        markInteracted();
+        requestHdFrame(currentFrame);
+        stage!.focus();
       }
     }
 
@@ -232,17 +348,18 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
           inertiaRaf = requestAnimationFrame(tick);
         } else {
           inertiaRaf = null;
+          scheduleHdUpgrade(60);
         }
       };
 
       inertiaRaf = requestAnimationFrame(tick);
     }
 
-    stage.addEventListener('pointerenter', startPreload, { once: true });
+    stage.addEventListener('pointerenter', startLowPreload, { once: true });
 
     stage.addEventListener('pointerdown', (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      startPreload();
+      markInteracted();
       stopInertia();
       if (isAutoSpinning) setAutoSpin(false);
 
@@ -291,6 +408,8 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       if (performance.now() - lastMoveTime < 90 && Math.abs(velocityFramesPerSec) > 2.5) {
         velocityFramesPerSec = Math.max(-35, Math.min(35, velocityFramesPerSec));
         runInertia();
+      } else {
+        scheduleHdUpgrade(80);
       }
     }
 
@@ -300,20 +419,32 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
     stage.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        startPreload();
+        markInteracted();
         if (isAutoSpinning) setAutoSpin(false);
         renderFrame(currentFrame + 1);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        startPreload();
+        markInteracted();
         if (isAutoSpinning) setAutoSpin(false);
         renderFrame(currentFrame - 1);
+      }
+    });
+
+    document.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isExpanded) {
+        setExpanded(false);
       }
     });
 
     if (spinBtn) {
       spinBtn.addEventListener('click', () => {
         setAutoSpin(!isAutoSpinning);
+      });
+    }
+
+    if (expandBtn) {
+      expandBtn.addEventListener('click', () => {
+        setExpanded(!isExpanded);
       });
     }
   }

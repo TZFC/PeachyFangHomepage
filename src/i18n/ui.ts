@@ -38,7 +38,9 @@ const zhDict = {
     chibiTitle: "Q版手办 360° 展示",
     chibiHint: "左右拖动自由旋转查看",
     chibiAutoSpin: "自动旋转",
-    chibiPauseSpin: "暂停旋转"
+    chibiPauseSpin: "暂停旋转",
+    chibiExpand: "展开全屏",
+    chibiCollapse: "收起"
 };
 
 const enDict = {
@@ -74,7 +76,9 @@ const enDict = {
     chibiTitle: "360° Chibi Figure Viewer",
     chibiHint: "Drag left or right to orbit",
     chibiAutoSpin: "Auto Spin",
-    chibiPauseSpin: "Pause Spin"
+    chibiPauseSpin: "Pause Spin",
+    chibiExpand: "Expand",
+    chibiCollapse: "Close"
 };
 
 export const ui = {
