@@ -13,10 +13,11 @@ export function getStaticPaths() {
 const lang = getLangFromUrl(Astro.url);
 const translate = useTranslations(lang);
 
+const orbitVersion = '2';
 const orbitFrames = Array.from({ length: 36 }, (_, i) => {
   const idx = String(i).padStart(2, '0');
   const deg = String(i * 10).padStart(3, '0');
-  return `/orbital_renders/orbit_${idx}_${deg}deg.webp`;
+  return `/orbital_renders/orbit_${idx}_${deg}deg.webp?v=${orbitVersion}`;
 });
 ---
 
@@ -143,9 +144,8 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
 
     const hdFrames: string[] = frames.map((path) => {
       if (!hdHost) return path;
-      const u = new URL(window.location.origin);
+      const u = new URL(path, window.location.origin);
       u.hostname = hdHost;
-      u.pathname = path;
       return u.toString();
     });
 
