@@ -168,6 +168,12 @@
     }
 }
 
+@media (max-width: 767px) {
+    .edge-peachy-left {
+        bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
 .chibi-orbit-section {
     background: var(--card-bg);
     border-radius: 20px;

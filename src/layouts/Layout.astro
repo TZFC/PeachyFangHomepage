@@ -84,7 +84,7 @@ const schemaMarkup = {
     <script type="application/ld+json" is:inline set:html={JSON.stringify(schemaMarkup)} />
     <style is:global>
         @media (display-mode: standalone) {
-            .top-bar, .footer {
+            .top-bar, .site-footer {
                 display: none !important;
             }
         }
@@ -103,10 +103,10 @@ const schemaMarkup = {
 
     <slot />
 
-    <div class="footer">
-        <strong>PeachyFang © 2026</strong><br>
-        <span>Hosted at peachyfang.muxiaokong.com | Developed with ❤️</span>
-    </div>
+    <footer class="site-footer">
+        <div><strong>PeachyFang © 2026</strong></div>
+        <div>Last updated 2026 Dec. 26 | Technical problem? Contact <a href="mailto:support@muxiaokong.com">support@muxiaokong.com</a></div>
+    </footer>
 
     <nav class="dock dock-md md:hidden peachy-dock" aria-label={translate('navAriaLabel')}>
         <a href={`/${lang}/`} class:list={[{ 'dock-active': isHome }]} aria-current={isHome ? 'page' : undefined}>
