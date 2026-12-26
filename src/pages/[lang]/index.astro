@@ -153,8 +153,14 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
     });
 
     const preloadedLow: Array<HTMLImageElement | null> = new Array(total).fill(null);
+    const lowReady: boolean[] = new Array(total).fill(false);
     const hdReady: boolean[] = new Array(total).fill(false);
     const hdLoading: Array<HTMLImageElement | null> = new Array(total).fill(null);
+
+    let lowLoadedCount = 0;
+    let hdLoadedCount = 0;
+    let allLowLoaded = false;
+    let allHdLoaded = false;
 
     let lowPreloadStarted = false;
     let hdPreloadStarted = false;
@@ -171,30 +177,55 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
     let autoSpinTimer: number | null = null;
     let isAutoSpinning = false;
     let isExpanded = false;
-    let hdSettleTimer: number | null = null;
     const pixelsPerFrame = 11;
 
     function normalizeIndex(idx: number): number {
       return ((idx % total) + total) % total;
     }
 
+    function markLowFrameDone(idx: number) {
+      if (lowReady[idx]) return;
+      lowReady[idx] = true;
+      lowLoadedCount += 1;
+      if (lowLoadedCount >= total && !allLowLoaded) {
+        allLowLoaded = true;
+        if (!hasInteracted && !isAutoSpinning) {
+          setAutoSpin(true, true);
+        }
+      }
+    }
+
+    function startLowPreload() {
+      if (lowPreloadStarted || total === 0) return;
+      lowPreloadStarted = true;
+
+      for (let i = 0; i < total; i++) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => markLowFrameDone(i);
+        img.onerror = () => markLowFrameDone(i);
+        img.src = frames[i];
+        preloadedLow[i] = img;
+        if (img.complete && img.naturalWidth > 0) {
+          markLowFrameDone(i);
+        }
+      }
+    }
+
     function requestHdFrame(idx: number) {
       if (!hdHost || total === 0) return;
       const target = normalizeIndex(idx);
-      if (hdReady[target]) {
-        if (currentFrame === target && orbitImg!.src !== hdFrames[target]) {
-          orbitImg!.src = hdFrames[target];
-        }
-        return;
-      }
-      if (hdLoading[target]) return;
+      if (hdReady[target] || hdLoading[target]) return;
 
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => {
+        if (hdReady[target]) return;
         hdReady[target] = true;
-        if (currentFrame === target) {
-          orbitImg!.src = hdFrames[target];
+        hdLoadedCount += 1;
+        if (hdLoadedCount >= total && !allHdLoaded) {
+          allHdLoaded = true;
+          orbitImg!.src = hdFrames[currentFrame];
         }
       };
       img.onerror = () => {
@@ -202,38 +233,6 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       };
       img.src = hdFrames[target];
       hdLoading[target] = img;
-    }
-
-    function scheduleHdUpgrade(delayMs = 120) {
-      if (!hasInteracted) return;
-      if (hdSettleTimer !== null) {
-        window.clearTimeout(hdSettleTimer);
-      }
-      hdSettleTimer = window.setTimeout(() => {
-        hdSettleTimer = null;
-        requestHdFrame(currentFrame);
-      }, delayMs);
-    }
-
-    function startLowPreload() {
-      if (lowPreloadStarted || total <= 1) return;
-      lowPreloadStarted = true;
-      const order: number[] = [];
-      const seen = new Set<number>([0]);
-      for (const stride of [4, 2, 1]) {
-        for (let i = 0; i < total; i += stride) {
-          if (!seen.has(i)) {
-            seen.add(i);
-            order.push(i);
-          }
-        }
-      }
-      order.forEach((i) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.src = frames[i];
-        preloadedLow[i] = img;
-      });
     }
 
     function startHdPreloadAll() {
@@ -258,20 +257,10 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       const next = normalizeIndex(idx);
       if (next === currentFrame) return;
       currentFrame = next;
-      orbitImg!.src = hdReady[currentFrame] ? hdFrames[currentFrame] : frames[currentFrame];
+      orbitImg!.src = allHdLoaded ? hdFrames[currentFrame] : frames[currentFrame];
       const deg = currentFrame * 10;
       if (angleBadge) angleBadge.textContent = `${deg}°`;
       stage!.setAttribute('aria-valuenow', String(deg));
-      if (hasInteracted && !isDragging && !isAutoSpinning) {
-        scheduleHdUpgrade(120);
-      }
-    }
-
-    const ric = (window as any).requestIdleCallback;
-    if (typeof ric === 'function') {
-      ric(startLowPreload, { timeout: 1500 });
-    } else {
-      window.setTimeout(startLowPreload, 300);
     }
 
     function stopInertia() {
@@ -289,7 +278,7 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       }
     }
 
-    function setAutoSpin(enabled: boolean) {
+    function setAutoSpin(enabled: boolean, fromAutoStart = false) {
       isAutoSpinning = enabled;
       if (autoSpinTimer !== null) {
         window.clearInterval(autoSpinTimer);
@@ -303,13 +292,13 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
         spinBtn.textContent = enabled ? `⏸ ${label}` : `↻ ${label}`;
       }
       if (enabled) {
-        markInteracted();
+        if (!fromAutoStart) {
+          markInteracted();
+        }
         stopInertia();
         autoSpinTimer = window.setInterval(() => {
           renderFrame(currentFrame + 1);
         }, 90);
-      } else if (hasInteracted) {
-        scheduleHdUpgrade(60);
       }
     }
 
@@ -329,7 +318,6 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       }
       if (expanded) {
         markInteracted();
-        requestHdFrame(currentFrame);
         stage!.focus();
       }
     }
@@ -353,14 +341,15 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
           inertiaRaf = requestAnimationFrame(tick);
         } else {
           inertiaRaf = null;
-          scheduleHdUpgrade(60);
         }
       };
 
       inertiaRaf = requestAnimationFrame(tick);
     }
 
-    stage.addEventListener('pointerenter', startLowPreload, { once: true });
+    if (section) {
+      section.addEventListener('pointerdown', markInteracted, { once: true });
+    }
 
     stage.addEventListener('pointerdown', (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -413,8 +402,6 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       if (performance.now() - lastMoveTime < 90 && Math.abs(velocityFramesPerSec) > 2.5) {
         velocityFramesPerSec = Math.max(-35, Math.min(35, velocityFramesPerSec));
         runInertia();
-      } else {
-        scheduleHdUpgrade(80);
       }
     }
 
@@ -443,14 +430,19 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
 
     if (spinBtn) {
       spinBtn.addEventListener('click', () => {
+        markInteracted();
         setAutoSpin(!isAutoSpinning);
       });
     }
 
     if (expandBtn) {
       expandBtn.addEventListener('click', () => {
+        markInteracted();
         setExpanded(!isExpanded);
       });
     }
+
+    // Immediately start downloading all 36 low-res frames; auto-spin starts once all complete
+    startLowPreload();
   }
 </script>
