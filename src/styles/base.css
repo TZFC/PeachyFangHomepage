@@ -11,6 +11,16 @@
     --blur-core-shadow: rgba(170, 114, 121, 0.1);
 }
 
+html {
+    scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+}
+
 html.dark-mode {
     --primary-color: #ff5c8a;
     --primary-hover: #fd9594;
@@ -71,4 +81,48 @@ body {
     font-size: 0.9em;
     color: var(--text-muted);
     line-height: 1.8;
+}
+
+/* Persistent Mobile DaisyUI Dock */
+.peachy-dock {
+    z-index: 60;
+    background: var(--card-bg);
+    color: var(--text-color);
+    border-top: 1px solid var(--border-color);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 -4px 20px rgba(170, 114, 121, 0.12);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.peachy-dock > a {
+    text-decoration: none;
+    color: var(--text-muted);
+    transition: color 0.2s ease;
+    min-height: 48px;
+}
+
+.peachy-dock > a.dock-active {
+    color: var(--primary-color);
+    font-weight: 700;
+}
+
+.peachy-dock .dock-label {
+    font-size: clamp(0.72rem, 2.8vw, 0.84rem);
+    line-height: 1.15;
+}
+
+body.orbit-expanded .peachy-dock {
+    display: none !important;
+}
+
+@media (max-width: 767px) {
+    body {
+        padding: 14px 12px calc(5.25rem + env(safe-area-inset-bottom, 0px)) 12px;
+    }
+
+    .top-bar {
+        top: 12px;
+        right: 12px;
+    }
 }

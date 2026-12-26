@@ -27,18 +27,22 @@
     border-radius: 10px;
     font-weight: 700;
     cursor: pointer;
-    border: none;
     font-size: 1em;
+    min-height: 44px;
+    height: auto;
     transition: all 0.2s ease;
-    background: var(--primary-color);
-    color: #fff !important;
     text-decoration: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+}
+.btn:not(.btn-outline):not(.btn-soft):not(.btn-ghost) {
+    border: none;
+    background: var(--primary-color);
+    color: #fff !important;
     box-shadow: 0 4px 12px rgba(255, 62, 114, 0.2);
 }
-.btn:hover {
+.btn:not(.btn-outline):not(.btn-soft):not(.btn-ghost):hover {
     transform: translateY(-2px);
     background: var(--primary-hover);
     box-shadow: 0 6px 18px rgba(255, 62, 114, 0.35);
@@ -66,7 +70,7 @@
 /* Navigation Tiles */
 .nav-cards-container {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
     gap: 25px;
     margin-bottom: 50px;
     margin-top: 20px;

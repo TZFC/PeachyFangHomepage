@@ -40,7 +40,13 @@ const zhDict = {
     chibiAutoSpin: "自动旋转",
     chibiPauseSpin: "暂停旋转",
     chibiExpand: "展开全屏",
-    chibiCollapse: "收起"
+    chibiCollapse: "收起",
+    navHome: "主页",
+    navPhoto: "相册",
+    navSelfie: "合影",
+    navEmoticons: "表情",
+    navAriaLabel: "主导航",
+    jumpToChibi: "360° Q版手办"
 };
 
 const enDict = {
@@ -78,7 +84,13 @@ const enDict = {
     chibiAutoSpin: "Auto Spin",
     chibiPauseSpin: "Pause Spin",
     chibiExpand: "Expand",
-    chibiCollapse: "Close"
+    chibiCollapse: "Close",
+    navHome: "Home",
+    navPhoto: "Gallery",
+    navSelfie: "Camera",
+    navEmoticons: "Stickers",
+    navAriaLabel: "Primary navigation",
+    jumpToChibi: "360° Chibi"
 };
 
 export const ui = {

@@ -37,8 +37,11 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       <p class="bio" set:html={translate('desc')}></p>
 
       <div class="header-buttons-container">
-        <a href="https://live.bilibili.com/27163300" target="_blank" class="btn header-btn bili-btn">
+        <a href="https://live.bilibili.com/27163300" target="_blank" rel="noopener noreferrer" class="btn header-btn bili-btn">
           <span class="btn-icon">📺</span> {translate('biliBtn')}
+        </a>
+        <a href="#chibi-orbit-section" class="btn btn-outline btn-primary header-btn">
+          <span class="btn-icon" aria-hidden="true">↓</span> {translate('jumpToChibi')}
         </a>
       </div>
     </div>
@@ -314,6 +317,7 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       if (!section) return;
       isExpanded = expanded;
       section.classList.toggle('expanded', expanded);
+      document.body.classList.toggle('orbit-expanded', expanded);
       document.body.style.overflow = expanded ? 'hidden' : '';
       if (expandBtn) {
         expandBtn.classList.toggle('active', expanded);
