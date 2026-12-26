@@ -154,3 +154,157 @@
         width: clamp(135px, 38vw, 210px);
     }
 }
+
+.chibi-orbit-section {
+    background: var(--card-bg);
+    border-radius: 20px;
+    padding: 24px 24px 20px 24px;
+    margin-bottom: 40px;
+    box-shadow: 0 10px 30px rgba(170, 114, 121, 0.08);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    transition: background 0.3s, box-shadow 0.3s;
+}
+
+.chibi-orbit-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+.chibi-orbit-title {
+    margin: 0;
+    font-size: 1.35em;
+    font-weight: 800;
+    color: var(--text-color);
+}
+
+.chibi-orbit-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.chibi-angle-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.85em;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--primary-color);
+    background: rgba(255, 62, 114, 0.12);
+    border: 1px solid rgba(255, 62, 114, 0.25);
+}
+
+.chibi-spin-btn {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.88em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.chibi-spin-btn:hover,
+.chibi-spin-btn.active {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #fff;
+}
+
+.chibi-orbit-stage {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    aspect-ratio: 800 / 633;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-y;
+    outline: none;
+    border-radius: 16px;
+}
+
+.chibi-orbit-stage:focus-visible {
+    box-shadow: 0 0 0 2px var(--primary-color);
+}
+
+.chibi-orbit-stage.dragging {
+    cursor: grabbing;
+}
+
+.chibi-pedestal {
+    position: absolute;
+    bottom: 6%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 62%;
+    height: 14%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(255, 62, 114, 0.22) 0%, rgba(170, 114, 121, 0.08) 52%, transparent 75%);
+    pointer-events: none;
+}
+
+.chibi-orbit-img {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    filter: drop-shadow(0 12px 18px rgba(74, 49, 52, 0.16));
+}
+
+.chibi-drag-hint {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 0.84em;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    pointer-events: none;
+    white-space: nowrap;
+    transition: opacity 0.35s ease;
+}
+
+.chibi-drag-hint.interacted {
+    opacity: 0.45;
+}
+
+@media (max-width: 600px) {
+    .chibi-orbit-section {
+        padding: 18px 16px 16px 16px;
+    }
+
+    .chibi-orbit-title {
+        font-size: 1.18em;
+    }
+}

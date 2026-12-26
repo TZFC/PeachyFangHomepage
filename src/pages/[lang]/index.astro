@@ -12,6 +12,12 @@ export function getStaticPaths() {
 
 const lang = getLangFromUrl(Astro.url);
 const translate = useTranslations(lang);
+
+const orbitFrames = Array.from({ length: 36 }, (_, i) => {
+  const idx = String(i).padStart(2, '0');
+  const deg = String(i * 10).padStart(3, '0');
+  return `/orbital_renders/orbit_${idx}_${deg}deg.webp`;
+});
 ---
 
 <Layout title={translate('title')}>
@@ -28,13 +34,58 @@ const translate = useTranslations(lang);
       </div>
       <h1>{lang === 'zh' ? '天子方辰 PeachyFang' : 'PeachyFang (天子方辰)'}</h1>
       <p class="bio" set:html={translate('desc')}></p>
-      
+
       <div class="header-buttons-container">
         <a href="https://live.bilibili.com/27163300" target="_blank" class="btn header-btn bili-btn">
           <span class="btn-icon">📺</span> {translate('biliBtn')}
         </a>
       </div>
     </div>
+
+    <section class="chibi-orbit-section" aria-label={translate('chibiTitle')}>
+      <div class="chibi-orbit-header">
+        <h2 class="chibi-orbit-title">{translate('chibiTitle')}</h2>
+        <div class="chibi-orbit-controls">
+          <span class="chibi-angle-badge" id="chibi-angle-badge">0°</span>
+          <button
+            type="button"
+            class="chibi-spin-btn"
+            id="chibi-spin-btn"
+            data-label-play={translate('chibiAutoSpin')}
+            data-label-pause={translate('chibiPauseSpin')}
+          >
+            ↻ {translate('chibiAutoSpin')}
+          </button>
+        </div>
+      </div>
+
+      <div
+        class="chibi-orbit-stage"
+        id="chibi-orbit-stage"
+        tabindex="0"
+        role="slider"
+        aria-label={translate('chibiTitle')}
+        aria-valuemin="0"
+        aria-valuemax="350"
+        aria-valuenow="0"
+        data-frames={JSON.stringify(orbitFrames)}
+      >
+        <div class="chibi-pedestal" aria-hidden="true"></div>
+        <img
+          id="chibi-orbit-img"
+          class="chibi-orbit-img"
+          src={orbitFrames[0]}
+          alt={translate('chibiTitle')}
+          width="800"
+          height="633"
+          decoding="async"
+          draggable="false"
+        />
+        <div class="chibi-drag-hint" id="chibi-drag-hint" aria-hidden="true">
+          <span>⇄</span> {translate('chibiHint')}
+        </div>
+      </div>
+    </section>
 
     <h2 class="explore-title">{lang === 'zh' ? '探索桃园' : 'Explore Peach Garden'}</h2>
     <div class="nav-cards-container">
@@ -45,7 +96,7 @@ const translate = useTranslations(lang);
         <div class="nav-card-title">{translate('cardPhotoTitle')}</div>
         <div class="nav-card-desc">{translate('cardPhotoDesc')}</div>
       </a>
-      
+
       <a href={`/${lang}/selfie/`} class="nav-card">
         <div class="nav-card-icon">
           <img src="/card_icon_selfie.webp" alt={translate('cardSelfieTitle')} loading="eager" decoding="async" />
@@ -64,3 +115,206 @@ const translate = useTranslations(lang);
     </div>
   </div>
 </Layout>
+
+<script>
+  const stage = document.getElementById('chibi-orbit-stage') as HTMLDivElement | null;
+  const orbitImg = document.getElementById('chibi-orbit-img') as HTMLImageElement | null;
+  const angleBadge = document.getElementById('chibi-angle-badge') as HTMLSpanElement | null;
+  const spinBtn = document.getElementById('chibi-spin-btn') as HTMLButtonElement | null;
+  const dragHint = document.getElementById('chibi-drag-hint') as HTMLDivElement | null;
+
+  if (stage && orbitImg) {
+    const frames: string[] = JSON.parse(stage.dataset.frames || '[]');
+    const total = frames.length;
+    const preloaded: Array<HTMLImageElement | null> = new Array(total).fill(null);
+    let preloadStarted = false;
+
+    let currentFrame = 0;
+    let isDragging = false;
+    let activePointerId: number | null = null;
+    let lastX = 0;
+    let dragAccumulator = 0;
+    let velocityFramesPerSec = 0;
+    let lastMoveTime = 0;
+    let inertiaRaf: number | null = null;
+    let autoSpinTimer: number | null = null;
+    let isAutoSpinning = false;
+    const pixelsPerFrame = 11;
+
+    function normalizeIndex(idx: number): number {
+      return ((idx % total) + total) % total;
+    }
+
+    function renderFrame(idx: number) {
+      if (total === 0) return;
+      const next = normalizeIndex(idx);
+      if (next === currentFrame) return;
+      currentFrame = next;
+      orbitImg!.src = frames[currentFrame];
+      const deg = currentFrame * 10;
+      if (angleBadge) angleBadge.textContent = `${deg}°`;
+      stage!.setAttribute('aria-valuenow', String(deg));
+    }
+
+    function startPreload() {
+      if (preloadStarted || total <= 1) return;
+      preloadStarted = true;
+      // Coarse-to-fine order so dragging feels smooth immediately
+      const order: number[] = [];
+      const seen = new Set<number>([0]);
+      for (const stride of [4, 2, 1]) {
+        for (let i = 0; i < total; i += stride) {
+          if (!seen.has(i)) {
+            seen.add(i);
+            order.push(i);
+          }
+        }
+      }
+      order.forEach((i) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = frames[i];
+        preloaded[i] = img;
+      });
+    }
+
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(startPreload, { timeout: 1500 });
+    } else {
+      window.setTimeout(startPreload, 300);
+    }
+
+    function stopInertia() {
+      if (inertiaRaf !== null) {
+        cancelAnimationFrame(inertiaRaf);
+        inertiaRaf = null;
+      }
+    }
+
+    function setAutoSpin(enabled: boolean) {
+      isAutoSpinning = enabled;
+      if (autoSpinTimer !== null) {
+        window.clearInterval(autoSpinTimer);
+        autoSpinTimer = null;
+      }
+      if (spinBtn) {
+        spinBtn.classList.toggle('active', enabled);
+        const label = enabled
+          ? (spinBtn.dataset.labelPause || 'Pause Spin')
+          : (spinBtn.dataset.labelPlay || 'Auto Spin');
+        spinBtn.textContent = enabled ? `⏸ ${label}` : `↻ ${label}`;
+      }
+      if (enabled) {
+        startPreload();
+        stopInertia();
+        autoSpinTimer = window.setInterval(() => {
+          renderFrame(currentFrame + 1);
+        }, 90);
+      }
+    }
+
+    function runInertia() {
+      stopInertia();
+      let prevTime = performance.now();
+      let fractional = 0;
+
+      const tick = (now: number) => {
+        const dt = Math.min((now - prevTime) / 1000, 0.05);
+        prevTime = now;
+        fractional += velocityFramesPerSec * dt;
+        const steps = fractional > 0 ? Math.floor(fractional) : Math.ceil(fractional);
+        if (steps !== 0) {
+          renderFrame(currentFrame + steps);
+          fractional -= steps;
+        }
+        velocityFramesPerSec *= Math.pow(0.08, dt);
+        if (Math.abs(velocityFramesPerSec) > 0.6) {
+          inertiaRaf = requestAnimationFrame(tick);
+        } else {
+          inertiaRaf = null;
+        }
+      };
+
+      inertiaRaf = requestAnimationFrame(tick);
+    }
+
+    stage.addEventListener('pointerenter', startPreload, { once: true });
+
+    stage.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      startPreload();
+      stopInertia();
+      if (isAutoSpinning) setAutoSpin(false);
+
+      isDragging = true;
+      activePointerId = e.pointerId;
+      lastX = e.clientX;
+      dragAccumulator = 0;
+      velocityFramesPerSec = 0;
+      lastMoveTime = performance.now();
+      stage.classList.add('dragging');
+      if (dragHint) dragHint.classList.add('interacted');
+      stage.setPointerCapture(e.pointerId);
+    });
+
+    stage.addEventListener('pointermove', (e: PointerEvent) => {
+      if (!isDragging || e.pointerId !== activePointerId) return;
+      const now = performance.now();
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
+
+      // Dragging left (dx < 0) increases frame index (face turns left to follow drag)
+      dragAccumulator -= dx;
+      const steps = dragAccumulator > 0
+        ? Math.floor(dragAccumulator / pixelsPerFrame)
+        : Math.ceil(dragAccumulator / pixelsPerFrame);
+
+      if (steps !== 0) {
+        renderFrame(currentFrame + steps);
+        dragAccumulator -= steps * pixelsPerFrame;
+      }
+
+      const dt = Math.max((now - lastMoveTime) / 1000, 0.008);
+      const instantVel = (-dx / pixelsPerFrame) / dt;
+      velocityFramesPerSec = velocityFramesPerSec * 0.55 + instantVel * 0.45;
+      lastMoveTime = now;
+    });
+
+    function endDrag(e: PointerEvent) {
+      if (!isDragging || e.pointerId !== activePointerId) return;
+      isDragging = false;
+      activePointerId = null;
+      stage!.classList.remove('dragging');
+      if (stage!.hasPointerCapture(e.pointerId)) {
+        stage!.releasePointerCapture(e.pointerId);
+      }
+      if (performance.now() - lastMoveTime < 90 && Math.abs(velocityFramesPerSec) > 2.5) {
+        velocityFramesPerSec = Math.max(-35, Math.min(35, velocityFramesPerSec));
+        runInertia();
+      }
+    }
+
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+
+    stage.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        startPreload();
+        if (isAutoSpinning) setAutoSpin(false);
+        renderFrame(currentFrame + 1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        startPreload();
+        if (isAutoSpinning) setAutoSpin(false);
+        renderFrame(currentFrame - 1);
+      }
+    });
+
+    if (spinBtn) {
+      spinBtn.addEventListener('click', () => {
+        setAutoSpin(!isAutoSpinning);
+      });
+    }
+  }
+</script>

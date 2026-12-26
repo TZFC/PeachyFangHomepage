@@ -34,7 +34,11 @@ const zhDict = {
     cardSelfieTitle: "合影相机",
     cardSelfieDesc: "使用各种合影框和滤镜，与我拍一张纪念合影！",
     cardEmoticonsTitle: "表情仓库",
-    cardEmoticonsDesc: "收集了我的各种可爱表情包，点击可直接复制使用。"
+    cardEmoticonsDesc: "收集了我的各种可爱表情包，点击可直接复制使用。",
+    chibiTitle: "Q版手办 360° 展示",
+    chibiHint: "左右拖动自由旋转查看",
+    chibiAutoSpin: "自动旋转",
+    chibiPauseSpin: "暂停旋转"
 };
 
 const enDict = {
@@ -66,7 +70,11 @@ const enDict = {
     cardSelfieTitle: "AR Camera",
     cardSelfieDesc: "Try on different camera overlays and filters to take screenshots and selfies!",
     cardEmoticonsTitle: "Emoticons",
-    cardEmoticonsDesc: "Cute character sticker collection. Click any emoticon to copy the image directly!"
+    cardEmoticonsDesc: "Cute character sticker collection. Click any emoticon to copy the image directly!",
+    chibiTitle: "360° Chibi Figure Viewer",
+    chibiHint: "Drag left or right to orbit",
+    chibiAutoSpin: "Auto Spin",
+    chibiPauseSpin: "Pause Spin"
 };
 
 export const ui = {
