@@ -80,9 +80,13 @@ const initialFilter = filters[0] || '';
                  data-downloadtitle={translate('downloadBtn')}
                  data-deletetitle={lang === 'zh' ? '删除照片' : 'Delete photo'}
             >
-                <video id="video" autoplay playsinline muted></video>
+                <div class="mask-stage">
+                    <div class="video-cutout">
+                        <video id="video" autoplay playsinline muted></video>
+                    </div>
+                    <img id="overlay" src={initialFilter} alt="AR Overlay" />
+                </div>
                 <canvas id="canvas"></canvas>
-                <img id="overlay" src={initialFilter} alt="AR Overlay" />
 
                 <div id="shutter-flash" class="shutter-flash"></div>
                 <div id="zoom-indicator" class="zoom-indicator" aria-live="polite"></div>
@@ -326,6 +330,28 @@ const initialFilter = filters[0] || '';
         background: #000;
         overflow: hidden;
         touch-action: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mask-stage {
+        position: relative;
+        height: 100%;
+        max-width: 100%;
+        aspect-ratio: 1252 / 1890;
+        overflow: hidden;
+        background: #000;
+    }
+
+    .video-cutout {
+        position: absolute;
+        left: 0.6%;
+        top: 12.4%;
+        width: 98.8%;
+        height: 64.2%;
+        overflow: hidden;
+        background: #000;
     }
 
     #video {
@@ -345,8 +371,7 @@ const initialFilter = filters[0] || '';
         inset: 0;
         width: 100%;
         height: 100%;
-        object-fit: contain;
-        object-position: bottom center;
+        object-fit: fill;
         pointer-events: none;
         transition: opacity 0.22s ease;
     }
@@ -623,11 +648,13 @@ const initialFilter = filters[0] || '';
     }
 
     .modal-image-container {
-        width: 100%;
-        aspect-ratio: 3 / 4;
+        width: auto;
+        max-width: 100%;
+        max-height: 60dvh;
+        aspect-ratio: 1252 / 1890;
         overflow: hidden;
         border-radius: 14px;
-        margin: 12px 0 16px 0;
+        margin: 12px auto 16px auto;
         border: 1px solid var(--border-color);
         background: #000;
     }
@@ -635,7 +662,7 @@ const initialFilter = filters[0] || '';
     .modal-image-container img {
         width: 100%;
         height: 100%;
-        object-fit: cover;
+        object-fit: contain;
         display: block;
     }
 
@@ -706,7 +733,7 @@ const initialFilter = filters[0] || '';
 
     .photo-card-img-wrapper {
         width: 100%;
-        aspect-ratio: 3 / 4;
+        aspect-ratio: 1252 / 1890;
         border-radius: 8px;
         overflow: hidden;
         cursor: pointer;
@@ -1282,7 +1309,7 @@ const initialFilter = filters[0] || '';
         renderAlbumGrid();
     }
 
-    // Capture 3:4 portrait photo matching the live viewfinder WYSIWYG
+    // Capture photo matching the live mask cutout window WYSIWYG (1252x1890)
     if (captureBtn && video && canvas) {
         captureBtn.addEventListener('click', () => {
             if (!video.videoWidth || !video.videoHeight) {
@@ -1297,40 +1324,52 @@ const initialFilter = filters[0] || '';
                 flash.classList.add('active');
             }
 
-            const targetWidth = 1440;
-            const targetHeight = 1920; // Exact 3:4 portrait ratio matching viewfinder
+            const targetWidth = 1252;
+            const targetHeight = 1890;
+            const cutX = 8;
+            const cutY = 235;
+            const cutW = 1236;
+            const cutH = 1212;
             const context = canvas.getContext('2d');
             if (!context) return;
 
             canvas.width = targetWidth;
             canvas.height = targetHeight;
+            context.fillStyle = '#000';
+            context.fillRect(0, 0, targetWidth, targetHeight);
 
             const videoWidth = video.videoWidth;
             const videoHeight = video.videoHeight;
             const videoRatio = videoWidth / videoHeight;
-            const targetRatio = targetWidth / targetHeight;
+            const cutoutRatio = cutW / cutH;
 
             let sourceX = 0, sourceY = 0, sourceWidth = videoWidth, sourceHeight = videoHeight;
 
-            if (Math.abs(videoRatio - targetRatio) > 0.005) {
-                if (videoRatio > targetRatio) {
+            if (Math.abs(videoRatio - cutoutRatio) > 0.005) {
+                if (videoRatio > cutoutRatio) {
                     sourceHeight = videoHeight;
-                    sourceWidth = videoHeight * targetRatio;
+                    sourceWidth = videoHeight * cutoutRatio;
                     sourceX = (videoWidth - sourceWidth) / 2;
                 } else {
                     sourceWidth = videoWidth;
-                    sourceHeight = videoWidth / targetRatio;
+                    sourceHeight = videoWidth / cutoutRatio;
                     sourceY = (videoHeight - sourceHeight) / 2;
                 }
             }
 
-            if (video.dataset.mirrored === 'true') {
-                context.translate(targetWidth, 0);
-                context.scale(-1, 1);
-            }
+            context.save();
+            context.beginPath();
+            context.rect(cutX, cutY, cutW, cutH);
+            context.clip();
 
-            context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
-            context.setTransform(1, 0, 0, 1, 0, 0);
+            if (video.dataset.mirrored === 'true') {
+                context.translate(cutX + cutW, cutY);
+                context.scale(-1, 1);
+                context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, cutW, cutH);
+            } else {
+                context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, cutX, cutY, cutW, cutH);
+            }
+            context.restore();
 
             const finishCapture = (dataUrl: string) => {
                 lastCapturedDataUrl = dataUrl;
@@ -1342,24 +1381,7 @@ const initialFilter = filters[0] || '';
             if (filters.length > 0) {
                 const overlayImg = new Image();
                 overlayImg.onload = () => {
-                    // Match CSS: object-fit: contain; object-position: bottom center;
-                    const overlayRatio = overlayImg.naturalWidth / overlayImg.naturalHeight;
-                    let drawW = targetWidth;
-                    let drawH = targetHeight;
-                    let drawX = 0;
-                    let drawY = 0;
-                    if (overlayRatio > targetRatio) {
-                        drawW = targetWidth;
-                        drawH = targetWidth / overlayRatio;
-                        drawX = 0;
-                        drawY = targetHeight - drawH;
-                    } else {
-                        drawH = targetHeight;
-                        drawW = targetHeight * overlayRatio;
-                        drawX = (targetWidth - drawW) / 2;
-                        drawY = 0;
-                    }
-                    context.drawImage(overlayImg, drawX, drawY, drawW, drawH);
+                    context.drawImage(overlayImg, 0, 0, targetWidth, targetHeight);
                     finishCapture(canvas.toDataURL('image/png'));
                 };
                 overlayImg.src = filters[currentFilterIndex];
