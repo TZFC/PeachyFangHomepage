@@ -53,7 +53,11 @@ const zhDict = {
     albumTitle: "本次相册",
     albumEmpty: "还没有拍摄照片，按下快门拍一张吧！",
     flipCamera: "切换摄像头",
-    closeBtn: "关闭"
+    closeBtn: "关闭",
+    nativeCamTitle: "调用手机原生相机（支持 0.7× 广角）",
+    wideLens: "广角",
+    standardLens: "1×",
+    lensPrefix: "镜头"
 };
 
 const enDict = {
@@ -104,7 +108,11 @@ const enDict = {
     albumTitle: "Photo Album",
     albumEmpty: "No photos yet. Press the shutter button to take one!",
     flipCamera: "Switch Camera",
-    closeBtn: "Close"
+    closeBtn: "Close",
+    nativeCamTitle: "Use native phone camera (0.7× wide)",
+    wideLens: "Wide",
+    standardLens: "1×",
+    lensPrefix: "Lens"
 };
 
 export const ui = {
