@@ -49,7 +49,11 @@ const zhDict = {
     jumpToChibi: "360° Q版手办",
     footerCopyright: "天子方辰 PeachyFang © 2026",
     footerUpdated: "最后更新于 2026年12月26日",
-    footerContactPrefix: "遇到技术问题？请联系 "
+    footerContactPrefix: "遇到技术问题？请联系 ",
+    albumTitle: "本次相册",
+    albumEmpty: "还没有拍摄照片，按下快门拍一张吧！",
+    flipCamera: "切换摄像头",
+    closeBtn: "关闭"
 };
 
 const enDict = {
@@ -96,7 +100,11 @@ const enDict = {
     jumpToChibi: "360° Chibi",
     footerCopyright: "PeachyFang © 2026",
     footerUpdated: "Last updated 2026 Dec. 26",
-    footerContactPrefix: "Technical problem? Contact "
+    footerContactPrefix: "Technical problem? Contact ",
+    albumTitle: "Photo Album",
+    albumEmpty: "No photos yet. Press the shutter button to take one!",
+    flipCamera: "Switch Camera",
+    closeBtn: "Close"
 };
 
 export const ui = {

@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import { getLangFromUrl, useTranslations } from '../../i18n/utils';
 
 export function getStaticPaths() {
   return [
@@ -7,8 +8,6 @@ export function getStaticPaths() {
     { params: { lang: 'en' } },
   ];
 }
-
-import { getLangFromUrl, useTranslations } from '../../i18n/utils';
 
 const lang = getLangFromUrl(Astro.url);
 const translate = useTranslations(lang);
@@ -30,26 +29,46 @@ const initialFilter = filters[0] || '';
 ---
 
 <Layout title={`${translate('selfieTitle')} | ${translate('title')}`}>
-    <div class="container">
+    <!-- Enable fullscreen mobile camera chrome immediately to prevent layout jump -->
+    <script is:inline>
+        document.documentElement.classList.add('selfie-page-root');
+    </script>
+
+    <div class="selfie-desktop-header">
         <a href={`/${lang}/`} class="back-btn">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
             {translate('backBtn')}
         </a>
-        
-        <div class="header">
+        <div class="desktop-title-block">
             <h1>{translate('selfieTitle')}</h1>
             <p>{translate('selfieDesc')}</p>
         </div>
+    </div>
 
-        <div class="camera-selection-container">
-            <label for="camera-select">{translate('selectCamera')}</label>
-            <select id="camera-select" class="camera-select">
-                <option value="">{lang === 'zh' ? '默认摄像头' : 'Default Camera'}</option>
-            </select>
-        </div>
+    <div class="camera-app-shell">
+        <!-- Top Camera Controls Bar -->
+        <header class="camera-top-bar">
+            <a href={`/${lang}/`} class="cam-icon-btn mobile-back-btn" aria-label={translate('backBtn')} title={translate('backBtn')}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="19" y1="12" x2="5" y2="12"></line>
+                    <polyline points="12 19 5 12 12 5"></polyline>
+                </svg>
+            </a>
 
-        <div class="selfie-container">
-            <div class="camera-wrapper" id="camera-container" 
+            <div class="camera-select-wrap">
+                <select id="camera-select" class="camera-select-pill" aria-label={translate('selectCamera')}>
+                    <option value="">{lang === 'zh' ? '默认摄像头' : 'Default Camera'}</option>
+                </select>
+            </div>
+
+            <div class="filter-counter-pill" id="filter-counter" aria-live="polite">
+                1 / {filters.length}
+            </div>
+        </header>
+
+        <!-- 3:4 Portrait Viewfinder (Fullscreen width on mobile) -->
+        <main class="viewfinder-stage">
+            <div class="camera-wrapper" id="camera-container"
                  data-filters={JSON.stringify(filters)}
                  data-denied={translate('cameraAccessDenied')}
                  data-notready={translate('cameraNotReady')}
@@ -57,61 +76,263 @@ const initialFilter = filters[0] || '';
                  data-defaultcam={lang === 'zh' ? '默认摄像头' : 'Default Camera'}
                  data-camerasuffix={lang === 'zh' ? '号摄像头' : 'Camera'}
                  data-sharetitle={lang === 'zh' ? '我的合影' : 'My Selfie'}
+                 data-albumempty={translate('albumEmpty')}
+                 data-downloadtitle={translate('downloadBtn')}
+                 data-deletetitle={lang === 'zh' ? '删除照片' : 'Delete photo'}
             >
                 <video id="video" autoplay playsinline muted></video>
                 <canvas id="canvas"></canvas>
                 <img id="overlay" src={initialFilter} alt="AR Overlay" />
-                
+
                 <div id="shutter-flash" class="shutter-flash"></div>
                 <div id="zoom-indicator" class="zoom-indicator" aria-live="polite"></div>
+                <div id="status-msg" class="status-overlay" role="status" aria-live="polite"></div>
 
-                <div class="swipe-hint">
-                    <span class="swipe-arrow">→</span>
+                <button id="prev-btn" class="viewfinder-arrow left" type="button" aria-label="Previous filter">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"></path></svg>
+                </button>
+                <button id="next-btn" class="viewfinder-arrow right" type="button" aria-label="Next filter">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg>
+                </button>
+
+                <div class="swipe-hint" aria-hidden="true">
+                    <span class="swipe-arrow">⇄</span>
                     <span>{translate('swipeTip')}</span>
                 </div>
+            </div>
+        </main>
 
-                <div class="camera-controls">
-                    <button id="capture-btn" class="capture-btn">
-                        <div class="inner-circle"></div>
-                    </button>
-                </div>
+        <!-- Bottom Camera Control Deck (Outside Below Viewfinder) -->
+        <section class="camera-bottom-deck" aria-label="Camera controls">
+            <!-- Left of Shutter: Photo Album Thumbnail Button -->
+            <div class="deck-slot deck-left">
+                <button id="album-btn" type="button" class="album-thumb-btn" aria-label={translate('albumTitle')} title={translate('albumTitle')}>
+                    <img id="album-thumb-img" class="album-thumb-img hidden" src="" alt="" />
+                    <svg id="album-placeholder-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+                        <circle cx="8.5" cy="9.5" r="1.5"></circle>
+                        <path d="M21 15l-5-5L5 20"></path>
+                    </svg>
+                    <span id="album-count-badge" class="album-count-badge hidden">0</span>
+                </button>
             </div>
 
-            <button id="prev-btn" class="nav-arrow left" aria-label="Previous filter">
-                <svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"></path></svg>
-            </button>
-            <button id="next-btn" class="nav-arrow right" aria-label="Next filter">
-                <svg viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg>
-            </button>
-            
-            <div id="status-msg" class="status-message"></div>
-        </div>
+            <!-- Center: Camera Shutter Button -->
+            <div class="deck-slot deck-center">
+                <button id="capture-btn" type="button" class="shutter-btn" aria-label={lang === 'zh' ? '拍摄照片' : 'Take photo'}>
+                    <span class="shutter-inner"></span>
+                </button>
+            </div>
 
-        <div class="gallery-preview" id="gallery-preview">
-            <!-- Captured photos will appear here -->
-        </div>
+            <!-- Right of Shutter: Flip / Switch Camera Button -->
+            <div class="deck-slot deck-right">
+                <button id="flip-camera-btn" type="button" class="cam-icon-btn flip-btn" aria-label={translate('flipCamera')} title={translate('flipCamera')}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 7h-3l-2-2H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"></path>
+                        <path d="M9 13a3 3 0 0 1 5.2-2"></path>
+                        <polyline points="14.5 9 14.5 11.5 12 11.5"></polyline>
+                        <path d="M15 13a3 3 0 0 1-5.2 2"></path>
+                        <polyline points="9.5 17 9.5 14.5 12 14.5"></polyline>
+                    </svg>
+                </button>
+            </div>
+        </section>
     </div>
 
-    <!-- Capture Modal -->
-    <div id="capture-modal" class="modal-overlay">
+    <!-- Capture Preview Modal -->
+    <div id="capture-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label={lang === 'zh' ? '合影照片' : 'Captured Photo'}>
         <div class="modal-content selfie-modal">
             <h2>{lang === 'zh' ? '合影照片' : 'Captured Photo'}</h2>
             <div class="modal-image-container">
                 <img id="modal-preview" src="" alt="Captured Photo" />
             </div>
-            <div class="modal-buttons" style="margin-top: 15px;">
-                <button id="modal-download" class="btn">{translate('downloadBtn')}</button>
-                <button id="modal-retake" class="btn secondary">{translate('retakeBtn')}</button>
+            <div class="modal-buttons">
+                <button id="modal-download" type="button" class="btn">{translate('downloadBtn')}</button>
+                <button id="modal-retake" type="button" class="btn btn-outline btn-primary">{translate('retakeBtn')}</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Photo Album Modal -->
+    <div id="album-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label={translate('albumTitle')}>
+        <div class="modal-content album-modal-content">
+            <div class="album-modal-header">
+                <h2>{translate('albumTitle')}</h2>
+                <button id="album-close-btn" type="button" class="cam-icon-btn album-close-btn" aria-label={translate('closeBtn')}>✕</button>
+            </div>
+            <p id="album-empty-msg" class="album-empty-msg">{translate('albumEmpty')}</p>
+            <div class="gallery-preview" id="gallery-preview"></div>
         </div>
     </div>
 </Layout>
 
+<style is:global>
+    @media (max-width: 767px) {
+        html.selfie-page-root,
+        html.selfie-page-root body {
+            background: #000 !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            overflow: hidden !important;
+            height: 100dvh;
+        }
+
+        html.selfie-page-root .top-bar,
+        html.selfie-page-root .site-footer,
+        html.selfie-page-root .peachy-dock,
+        html.selfie-page-root .bg-image,
+        html.selfie-page-root .center-blur-mask {
+            display: none !important;
+        }
+    }
+</style>
+
 <style>
+    /* Desktop page header above the camera card */
+    .selfie-desktop-header {
+        max-width: 520px;
+        margin: 12px auto 16px auto;
+        padding: 0 8px;
+    }
+
+    .desktop-title-block {
+        text-align: center;
+        margin-top: -10px;
+    }
+
+    .desktop-title-block h1 {
+        font-size: 1.75rem;
+        font-weight: 900;
+        margin: 0 0 6px 0;
+        color: var(--primary-color);
+    }
+
+    .desktop-title-block p {
+        font-size: 0.95rem;
+        color: var(--text-muted);
+        margin: 0;
+    }
+
+    /* Native Camera App Shell */
+    .camera-app-shell {
+        width: 100%;
+        max-width: 460px;
+        margin: 0 auto 24px auto;
+        background: #0a0809;
+        color: #fff;
+        border-radius: 26px;
+        overflow: hidden;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        display: flex;
+        flex-direction: column;
+    }
+
+    /* Top bar */
+    .camera-top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 14px;
+        background: #0a0809;
+        flex-shrink: 0;
+    }
+
+    .cam-icon-btn {
+        width: 42px;
+        height: 42px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        text-decoration: none;
+        flex-shrink: 0;
+        transition: background 0.18s ease, transform 0.12s ease;
+    }
+
+    .cam-icon-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+    }
+
+    .cam-icon-btn:active {
+        transform: scale(0.94);
+    }
+
+    .mobile-back-btn {
+        display: none;
+    }
+
+    .camera-select-wrap {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        justify-content: center;
+    }
+
+    .camera-select-pill {
+        width: 100%;
+        max-width: 240px;
+        padding: 7px 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-overflow: ellipsis;
+        outline: none;
+    }
+
+    .camera-select-pill option {
+        background: #1b1416;
+        color: #fff;
+    }
+
+    .filter-counter-pill {
+        padding: 6px 11px;
+        border-radius: 999px;
+        background: rgba(255, 62, 114, 0.22);
+        border: 1px solid rgba(255, 62, 114, 0.45);
+        color: #ffd6e2;
+        font-size: 0.8rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    /* 3:4 Portrait Viewfinder */
+    .viewfinder-stage {
+        width: 100%;
+        background: #000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    .camera-wrapper {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 3 / 4;
+        max-height: 100%;
+        background: #000;
+        overflow: hidden;
+        touch-action: none;
+    }
+
     #video {
         width: 100%;
         height: 100%;
         object-fit: cover;
+        display: block;
         transform: scaleX(-1);
     }
 
@@ -121,87 +342,43 @@ const initialFilter = filters[0] || '';
 
     #overlay {
         position: absolute;
-        top: 0;
-        left: 0;
+        inset: 0;
         width: 100%;
         height: 100%;
         object-fit: contain;
+        object-position: bottom center;
         pointer-events: none;
-        transition: opacity 0.3s ease;
-    }
-
-    .selfie-container {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 20px;
-        margin-top: 20px;
-        position: relative;
-    }
-
-    .camera-selection-container {
-        margin-bottom: 20px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-    }
-
-    .camera-select {
-        padding: 10px 15px;
-        border-radius: 10px;
-        border: 1px solid var(--border-color);
-        background: var(--card-bg);
-        color: var(--text-color);
-        font-size: 1em;
-        width: 100%;
-        max-width: 300px;
-        cursor: pointer;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-        backdrop-filter: blur(5px);
-        -webkit-backdrop-filter: blur(5px);
-    }
-
-    .camera-wrapper {
-        position: relative;
-        width: 85%;
-        max-width: 400px;
-        aspect-ratio: 1252 / 1890;
-        background: #000;
-        border-radius: 20px;
-        overflow: hidden;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.3);
-        touch-action: pan-y;
-        border: 2px solid var(--border-color);
+        transition: opacity 0.22s ease;
     }
 
     .shutter-flash {
         position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: white;
+        inset: 0;
+        background: #fff;
         opacity: 0;
         pointer-events: none;
-        z-index: 5;
+        z-index: 8;
     }
 
     .shutter-flash.active {
-        animation: flash 0.1s ease-out;
+        animation: flash 0.14s ease-out;
+    }
+
+    @keyframes flash {
+        0% { opacity: 0.85; }
+        100% { opacity: 0; }
     }
 
     .zoom-indicator {
         position: absolute;
-        top: 16px;
+        top: 14px;
         left: 50%;
         transform: translateX(-50%);
-        background: rgba(26, 16, 18, 0.72);
+        background: rgba(15, 10, 12, 0.72);
         color: #fff;
         padding: 5px 12px;
         border-radius: 999px;
-        font-size: 0.85em;
+        font-size: 0.85rem;
         font-weight: 700;
         letter-spacing: 0.02em;
         pointer-events: none;
@@ -217,27 +394,83 @@ const initialFilter = filters[0] || '';
         opacity: 1;
     }
 
-    @keyframes flash {
-        0% { opacity: 0.8; }
-        100% { opacity: 0; }
+    .status-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        color: #fff;
+        font-size: 0.95rem;
+        font-weight: 600;
+        pointer-events: none;
+        z-index: 5;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
     }
+
+    .status-overlay:empty {
+        display: none;
+    }
+
+    .viewfinder-arrow {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 38px;
+        height: 38px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(15, 10, 12, 0.42);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 6;
+        padding: 0;
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        transition: background 0.18s ease, transform 0.12s ease;
+    }
+
+    .viewfinder-arrow:hover {
+        background: rgba(255, 62, 114, 0.75);
+    }
+
+    .viewfinder-arrow:active {
+        transform: translateY(-50%) scale(0.92);
+    }
+
+    .viewfinder-arrow svg {
+        width: 24px;
+        height: 24px;
+        fill: currentColor;
+    }
+
+    .viewfinder-arrow.left { left: 10px; }
+    .viewfinder-arrow.right { right: 10px; }
 
     .swipe-hint {
         position: absolute;
-        bottom: 100px;
+        bottom: 14px;
         left: 50%;
         transform: translateX(-50%);
-        background: rgba(26, 16, 18, 0.6);
-        color: white;
-        padding: 8px 16px;
-        border-radius: 20px;
-        font-size: 0.9em;
+        background: rgba(15, 10, 12, 0.62);
+        color: #fff;
+        padding: 6px 14px;
+        border-radius: 999px;
+        font-size: 0.82rem;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         pointer-events: none;
-        animation: fadeOut 3s forwards 2s;
-        border: 1px solid rgba(255,255,255,0.1);
+        white-space: nowrap;
+        max-width: calc(100% - 24px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        animation: fadeOut 2.8s forwards 2.2s;
+        z-index: 6;
     }
 
     @keyframes fadeOut {
@@ -251,132 +484,233 @@ const initialFilter = filters[0] || '';
 
     @keyframes bounceX {
         0%, 100% { transform: translateX(0); }
-        50% { transform: translateX(5px); }
+        50% { transform: translateX(4px); }
     }
 
-    .camera-controls {
-        position: absolute;
-        bottom: 30px;
-        left: 0;
-        right: 0;
+    /* Bottom Camera Control Deck (Outside Below Viewfinder) */
+    .camera-bottom-deck {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        padding: 18px 24px 20px 24px;
+        background: #0a0809;
+        flex-shrink: 0;
+    }
+
+    .deck-slot {
         display: flex;
-        justify-content: center;
         align-items: center;
     }
 
-    .capture-btn {
-        width: 70px;
-        height: 70px;
-        border-radius: 50%;
-        background: linear-gradient(145deg, #f3f3f3, #dcdcdc);
-        border: 4px solid rgba(255, 62, 114, 0.5);
-        display: flex;
-        justify-content: center;
+    .deck-left { justify-content: flex-start; }
+    .deck-center { justify-content: center; }
+    .deck-right { justify-content: flex-end; }
+
+    /* Photo Album Thumbnail Button (Left of Shutter) */
+    .album-thumb-btn {
+        position: relative;
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        background: rgba(255, 255, 255, 0.09);
+        color: rgba(255, 255, 255, 0.88);
+        display: inline-flex;
         align-items: center;
+        justify-content: center;
         cursor: pointer;
         padding: 0;
-        outline: none;
-        transition: transform 0.1s, box-shadow 0.2s;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        overflow: visible;
+        transition: transform 0.15s ease, border-color 0.2s ease;
     }
 
-    .capture-btn:active {
-        transform: scale(0.95);
-        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    .album-thumb-btn:hover {
+        border-color: var(--primary-color);
     }
 
-    .capture-btn .inner-circle {
-        width: 54px;
-        height: 54px;
-        border-radius: 50%;
-        border: 1px solid rgba(0,0,0,0.1);
-        background: linear-gradient(145deg, #ffffff, #f1d7dc);
-        box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+    .album-thumb-btn:active {
+        transform: scale(0.93);
     }
 
-    .nav-arrow {
+    .album-thumb-btn.pop {
+        animation: albumPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes albumPop {
+        0% { transform: scale(1); }
+        45% { transform: scale(1.16); }
+        100% { transform: scale(1); }
+    }
+
+    .album-thumb-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 12px;
+        display: block;
+    }
+
+    .album-count-badge {
         position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
-        background: var(--card-bg);
-        border: 2px solid var(--primary-color);
-        color: var(--primary-color);
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        cursor: pointer;
-        z-index: 10;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-        transition: all 0.2s;
-        padding: 0;
-        backdrop-filter: blur(5px);
-        -webkit-backdrop-filter: blur(5px);
-    }
-
-    .nav-arrow:hover {
+        top: -7px;
+        right: -7px;
+        min-width: 21px;
+        height: 21px;
+        padding: 0 5px;
+        border-radius: 999px;
         background: var(--primary-color);
-        color: white;
-        transform: translateY(-50%) scale(1.1);
+        color: #fff;
+        font-size: 0.72rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #0a0809;
+        font-variant-numeric: tabular-nums;
     }
 
-    .nav-arrow svg {
-        width: 30px;
-        height: 30px;
-        fill: currentColor;
+    .hidden {
+        display: none !important;
     }
 
-    .nav-arrow.left { left: -60px; }
-    .nav-arrow.right { right: -60px; }
+    /* Native Camera Shutter Button */
+    .shutter-btn {
+        width: 74px;
+        height: 74px;
+        border-radius: 999px;
+        border: 4px solid #fff;
+        background: transparent;
+        padding: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 0.1s ease, border-color 0.2s ease;
+    }
 
-    .status-message {
+    .shutter-btn:hover {
+        border-color: #ffd0df;
+    }
+
+    .shutter-btn:active {
+        transform: scale(0.92);
+    }
+
+    .shutter-inner {
+        width: 100%;
+        height: 100%;
+        border-radius: 999px;
+        background: #fff;
+        display: block;
+        transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .shutter-btn:active .shutter-inner {
+        transform: scale(0.9);
+        background: #ffd6e2;
+    }
+
+    .flip-btn {
+        width: 50px;
+        height: 50px;
+    }
+
+    /* Modals */
+    .selfie-modal {
+        max-width: 92vw;
+        width: 350px;
+        padding: 20px;
+    }
+
+    .modal-image-container {
+        width: 100%;
+        aspect-ratio: 3 / 4;
+        overflow: hidden;
+        border-radius: 14px;
+        margin: 12px 0 16px 0;
+        border: 1px solid var(--border-color);
+        background: #000;
+    }
+
+    .modal-image-container img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .modal-buttons {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+
+    .album-modal-content {
+        width: 92vw;
+        max-width: 540px;
+        max-height: 82dvh;
+        display: flex;
+        flex-direction: column;
+        padding: 20px;
+        text-align: left;
+    }
+
+    .album-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+    }
+
+    .album-modal-header h2 {
+        margin: 0;
+        font-size: 1.25rem;
+    }
+
+    .album-close-btn {
+        width: 36px;
+        height: 36px;
         color: var(--text-color);
-        font-weight: 500;
+        background: var(--hover-bg);
+        border-color: var(--border-color);
+        font-weight: 700;
+    }
+
+    .album-empty-msg {
         text-align: center;
-        min-height: 1.2em;
+        color: var(--text-muted);
+        margin: 28px 0;
+        font-size: 0.95rem;
     }
 
     .gallery-preview {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-        gap: 15px;
-        width: 100%;
-        max-width: 500px;
-        margin-top: 30px;
-        padding: 10px;
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: 12px;
+        overflow-y: auto;
+        padding: 2px;
     }
 
     .photo-card {
-        background: var(--card-bg);
+        background: var(--bg-color);
         border: 1px solid var(--border-color);
         border-radius: 12px;
         overflow: hidden;
-        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
-        transition: all 0.3s ease;
         display: flex;
         flex-direction: column;
-        padding: 8px;
-        gap: 8px;
+        padding: 6px;
+        gap: 6px;
         color: var(--text-color);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-    }
-
-    .photo-card:hover {
-        transform: translateY(-3px);
-        border-color: var(--primary-color);
-        background: var(--hover-bg);
-        box-shadow: 0 8px 20px rgba(255, 62, 114, 0.15);
     }
 
     .photo-card-img-wrapper {
         width: 100%;
-        aspect-ratio: 1252 / 1890;
-        border-radius: 6px;
+        aspect-ratio: 3 / 4;
+        border-radius: 8px;
         overflow: hidden;
-        border: 1px solid var(--border-color);
+        cursor: pointer;
+        background: #000;
     }
 
     .photo-card img {
@@ -390,92 +724,87 @@ const initialFilter = filters[0] || '';
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 4px;
     }
 
     .photo-actions {
         display: flex;
-        gap: 6px;
+        gap: 4px;
     }
 
     .icon-btn-small {
         background: transparent;
         border: 1px solid var(--border-color);
         border-radius: 8px;
-        width: 32px;
-        height: 32px;
+        width: 30px;
+        height: 30px;
         display: flex;
         justify-content: center;
         align-items: center;
         cursor: pointer;
-        font-size: 1em;
-        transition: all 0.2s;
+        font-size: 0.9rem;
         color: var(--text-color);
     }
 
     .icon-btn-small:hover {
         background: var(--primary-color);
-        color: white;
+        color: #fff;
         border-color: var(--primary-color);
-        transform: scale(1.05);
     }
 
     .photo-time {
-        font-size: 0.8em;
-        font-weight: bold;
+        font-size: 0.72rem;
+        font-weight: 700;
         color: var(--text-muted);
     }
 
-    .selfie-modal {
-        max-width: 90%;
-        width: 320px;
-        padding: 20px;
-    }
-
-    .modal-image-container {
-        width: 100%;
-        aspect-ratio: 1252 / 1890;
-        overflow: hidden;
-        border-radius: 12px;
-        margin: 15px 0;
-        border: 1px solid var(--border-color);
-    }
-
-    .modal-image-container img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-    }
-
-    .modal-buttons {
-        display: flex;
-        gap: 10px;
-        justify-content: center;
-    }
-
-    .btn.secondary {
-        background: var(--card-bg);
-        color: var(--primary-color) !important;
-        border: 1px solid var(--primary-color);
-    }
-    .btn.secondary:hover {
-        background: var(--primary-color);
-        color: white !important;
-    }
-
-    @media (max-width: 768px) {
-        .nav-arrow.left {
-            left: 10px;
-            background: rgba(241, 215, 220, 0.6);
-            border-color: rgba(255, 62, 114, 0.4);
+    /* Fullscreen Mobile Native Camera Layout */
+    @media (max-width: 767px) {
+        .selfie-desktop-header {
+            display: none;
         }
-        .nav-arrow.right {
-            right: 10px;
-            background: rgba(241, 215, 220, 0.6);
-            border-color: rgba(255, 62, 114, 0.4);
+
+        .mobile-back-btn {
+            display: inline-flex;
         }
-        html.dark-mode .nav-arrow {
-            background: rgba(74, 44, 48, 0.6);
-            border-color: rgba(255, 62, 114, 0.3);
+
+        .camera-app-shell {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            max-width: none;
+            height: 100dvh;
+            margin: 0;
+            border-radius: 0;
+            border: none;
+            box-shadow: none;
+            z-index: 40;
+            background: #000;
+        }
+
+        .camera-top-bar {
+            padding: max(10px, env(safe-area-inset-top, 0px)) 14px 10px 14px;
+            background: #000;
+        }
+
+        .viewfinder-stage {
+            width: 100%;
+            flex: 1 1 auto;
+            min-height: 0;
+            background: #000;
+        }
+
+        .camera-wrapper {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 3 / 4;
+            max-height: 100%;
+            max-width: calc(100dvh * 0.75);
+        }
+
+        .camera-bottom-deck {
+            padding: 16px 28px max(22px, env(safe-area-inset-bottom, 0px)) 28px;
+            background: #000;
         }
     }
 </style>
@@ -486,6 +815,8 @@ const initialFilter = filters[0] || '';
     const captureBtn = document.getElementById('capture-btn') as HTMLButtonElement | null;
     const prevBtn = document.getElementById('prev-btn') as HTMLButtonElement | null;
     const nextBtn = document.getElementById('next-btn') as HTMLButtonElement | null;
+    const flipCameraBtn = document.getElementById('flip-camera-btn') as HTMLButtonElement | null;
+    const filterCounter = document.getElementById('filter-counter') as HTMLDivElement | null;
     const canvas = document.getElementById('canvas') as HTMLCanvasElement | null;
     const gallery = document.getElementById('gallery-preview') as HTMLDivElement | null;
     const cameraContainer = document.getElementById('camera-container') as HTMLDivElement | null;
@@ -493,6 +824,14 @@ const initialFilter = filters[0] || '';
     const flash = document.getElementById('shutter-flash') as HTMLDivElement | null;
     const zoomIndicator = document.getElementById('zoom-indicator') as HTMLDivElement | null;
     const cameraSelect = document.getElementById('camera-select') as HTMLSelectElement | null;
+
+    const albumBtn = document.getElementById('album-btn') as HTMLButtonElement | null;
+    const albumThumbImg = document.getElementById('album-thumb-img') as HTMLImageElement | null;
+    const albumPlaceholderIcon = document.getElementById('album-placeholder-icon') as SVGElement | null;
+    const albumCountBadge = document.getElementById('album-count-badge') as HTMLSpanElement | null;
+    const albumModal = document.getElementById('album-modal') as HTMLDivElement | null;
+    const albumCloseBtn = document.getElementById('album-close-btn') as HTMLButtonElement | null;
+    const albumEmptyMsg = document.getElementById('album-empty-msg') as HTMLParagraphElement | null;
 
     const modal = document.getElementById('capture-modal') as HTMLDivElement | null;
     const modalPreview = document.getElementById('modal-preview') as HTMLImageElement | null;
@@ -513,10 +852,19 @@ const initialFilter = filters[0] || '';
         zoom?: number;
     }
 
+    interface CapturedItem {
+        id: string;
+        dataUrl: string;
+        timeText: string;
+    }
+
     const filters: string[] = JSON.parse(cameraContainer?.dataset.filters || "[]");
     let currentFilterIndex = 0;
     let lastCapturedDataUrl: string | null = null;
     let currentStream: MediaStream | null = null;
+    let currentFacingMode: 'user' | 'environment' = 'user';
+    let availableCameras: MediaDeviceInfo[] = [];
+    const capturedPhotos: CapturedItem[] = [];
 
     // Hardware camera zoom state (no digital CSS/canvas fallback)
     let activeVideoTrack: MediaStreamTrack | null = null;
@@ -560,14 +908,14 @@ const initialFilter = filters[0] || '';
         isApplyingZoom = false;
     }
 
-    function requestHardwareZoom(targetZoom: number) {
+    function requestHardwareZoom(targetZoom: number, showPill = true) {
         if (!zoomSupported || !activeVideoTrack) return;
         let clamped = Math.min(maxZoom, Math.max(minZoom, targetZoom));
         if (zoomStep > 0) {
             clamped = minZoom + Math.round((clamped - minZoom) / zoomStep) * zoomStep;
             clamped = Math.min(maxZoom, Math.max(minZoom, Number(clamped.toFixed(4))));
         }
-        showZoomIndicator(clamped);
+        if (showPill) showZoomIndicator(clamped);
         if (Math.abs(clamped - currentZoom) < 0.001 && pendingZoom === null) return;
         pendingZoom = clamped;
         void applyHardwareZoomQueue();
@@ -589,13 +937,36 @@ const initialFilter = filters[0] || '';
             zoomStep = typeof zoomCap.step === 'number' && zoomCap.step > 0 ? zoomCap.step : 0.1;
             const settings = track.getSettings() as ZoomSettings;
             currentZoom = typeof settings.zoom === 'number' ? settings.zoom : minZoom;
+
+            // Ensure camera starts at widest native 1.0x (or minZoom) rather than zoomed in
+            const baseZoom = minZoom <= 1 && maxZoom >= 1 ? 1 : minZoom;
+            if (currentZoom > baseZoom + 0.01) {
+                requestHardwareZoom(baseZoom, false);
+            }
         }
     }
 
-    async function initCamera(deviceId: string | null = null) {
+    function buildVideoConstraints(deviceId: string | null, facingMode: 'user' | 'environment', useResizeNone: boolean): MediaTrackConstraints {
+        // Request native 3:4 / 4:3 full-sensor aspect ratio (instead of 16:9 1280x720)
+        // so mobile cameras expose the full uncropped sensor frame without digital zoom.
+        const isPortraitViewport = window.innerHeight >= window.innerWidth;
+        const constraints: MediaTrackConstraints & { resizeMode?: string } = {
+            width: { ideal: isPortraitViewport ? 1440 : 1920 },
+            height: { ideal: isPortraitViewport ? 1920 : 1440 },
+            aspectRatio: { ideal: isPortraitViewport ? 3 / 4 : 4 / 3 },
+            deviceId: deviceId ? { exact: deviceId } : undefined,
+            facingMode: deviceId ? undefined : { ideal: facingMode }
+        };
+        if (useResizeNone) {
+            constraints.resizeMode = 'none';
+        }
+        return constraints;
+    }
+
+    async function initCamera(deviceId: string | null = null, facingMode: 'user' | 'environment' = currentFacingMode) {
         const requestingText = cameraContainer?.dataset.requesting || "Requesting camera access...";
         if (statusMsg) statusMsg.textContent = requestingText;
-        
+
         if (currentStream) {
             currentStream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
         }
@@ -603,28 +974,32 @@ const initialFilter = filters[0] || '';
         zoomSupported = false;
         pendingZoom = null;
 
-        const constraints: MediaStreamConstraints = {
-            video: {
-                width: { ideal: 1280 }, 
-                height: { ideal: 720 },
-                deviceId: deviceId ? { exact: deviceId } : undefined,
-                facingMode: deviceId ? undefined : 'user' // Default to selfie front camera
-            },
-            audio: false
-        };
-
         try {
-            currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+            try {
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: buildVideoConstraints(deviceId, facingMode, true),
+                    audio: false
+                });
+            } catch {
+                // Fallback for browsers that reject resizeMode: 'none' or strict aspect constraints
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: buildVideoConstraints(deviceId, facingMode, false),
+                    audio: false
+                });
+            }
+
             if (video) video.srcObject = currentStream;
             if (statusMsg) statusMsg.textContent = "";
 
             const track = currentStream.getVideoTracks()[0];
             const settings = track.getSettings();
             configureHardwareZoom(track);
-            
+
             const label = track.label.toLowerCase();
-            const isFront = settings.facingMode === 'user' || label.includes('front') || label.includes('selfie') || (!deviceId && !settings.facingMode);
-            
+            const isFront = settings.facingMode === 'user' ||
+                (settings.facingMode !== 'environment' && (label.includes('front') || label.includes('selfie') || (!deviceId && facingMode === 'user')));
+            currentFacingMode = isFront ? 'user' : 'environment';
+
             if (video) {
                 if (isFront) {
                     video.style.transform = 'scaleX(-1)';
@@ -635,7 +1010,7 @@ const initialFilter = filters[0] || '';
                 }
             }
 
-            await getCameras();
+            await getCameras(settings.deviceId || deviceId || '');
         } catch (err) {
             console.error("Camera access denied or error:", err);
             const deniedText = cameraContainer?.dataset.denied || "Camera access denied.";
@@ -643,20 +1018,21 @@ const initialFilter = filters[0] || '';
         }
     }
 
-    async function getCameras() {
+    async function getCameras(activeDeviceId = '') {
         if (!cameraSelect) return;
         try {
             const devices = await navigator.mediaDevices.enumerateDevices();
             const videoDevices = devices.filter(device => device.kind === 'videoinput');
-            
-            const currentSelection = cameraSelect.value;
+            availableCameras = videoDevices;
+
+            const currentSelection = activeDeviceId || cameraSelect.value;
             cameraSelect.innerHTML = '';
-            
-            videoDevices.forEach(device => {
+
+            videoDevices.forEach((device, idx) => {
                 const option = document.createElement('option');
                 option.value = device.deviceId;
                 const cameraSuffix = cameraContainer?.dataset.camerasuffix || "Camera";
-                option.text = device.label || `${cameraSuffix} ${cameraSelect.length + 1}`;
+                option.text = device.label || `${cameraSuffix} ${idx + 1}`;
                 cameraSelect.appendChild(option);
             });
 
@@ -674,14 +1050,36 @@ const initialFilter = filters[0] || '';
         });
     }
 
+    if (flipCameraBtn) {
+        flipCameraBtn.addEventListener('click', () => {
+            const nextFacing: 'user' | 'environment' = currentFacingMode === 'user' ? 'environment' : 'user';
+            if (availableCameras.length >= 2 && cameraSelect) {
+                const match = availableCameras.find(d => {
+                    const lbl = d.label.toLowerCase();
+                    if (nextFacing === 'user') return lbl.includes('front') || lbl.includes('user') || lbl.includes('selfie');
+                    return lbl.includes('back') || lbl.includes('rear') || lbl.includes('environment');
+                });
+                if (match && match.deviceId !== cameraSelect.value) {
+                    cameraSelect.value = match.deviceId;
+                    initCamera(match.deviceId, nextFacing);
+                    return;
+                }
+            }
+            initCamera(null, nextFacing);
+        });
+    }
+
     function switchFilter(direction = 1) {
         if (!filters || filters.length === 0 || !overlay) return;
         currentFilterIndex = (currentFilterIndex + direction + filters.length) % filters.length;
+        if (filterCounter) {
+            filterCounter.textContent = `${currentFilterIndex + 1} / ${filters.length}`;
+        }
         overlay.style.opacity = '0';
         setTimeout(() => {
             overlay.src = filters[currentFilterIndex];
             overlay.style.opacity = '1';
-        }, 150);
+        }, 140);
     }
 
     if (prevBtn) prevBtn.addEventListener('click', () => switchFilter(-1));
@@ -776,7 +1174,115 @@ const initialFilter = filters[0] || '';
         document.body.removeChild(link);
     }
 
-    // Capture photo
+    function syncAlbumUi(animate = false) {
+        const count = capturedPhotos.length;
+        if (albumEmptyMsg) {
+            albumEmptyMsg.classList.toggle('hidden', count > 0);
+        }
+        if (albumCountBadge) {
+            albumCountBadge.textContent = String(count);
+            albumCountBadge.classList.toggle('hidden', count === 0);
+        }
+        if (albumThumbImg && albumPlaceholderIcon) {
+            if (count > 0) {
+                albumThumbImg.src = capturedPhotos[0].dataUrl;
+                albumThumbImg.classList.remove('hidden');
+                albumPlaceholderIcon.classList.add('hidden');
+            } else {
+                albumThumbImg.src = '';
+                albumThumbImg.classList.add('hidden');
+                albumPlaceholderIcon.classList.remove('hidden');
+            }
+        }
+        if (animate && albumBtn) {
+            albumBtn.classList.remove('pop');
+            void albumBtn.offsetWidth;
+            albumBtn.classList.add('pop');
+        }
+    }
+
+    function renderAlbumGrid() {
+        if (!gallery) return;
+        gallery.innerHTML = '';
+        const dlTitle = cameraContainer?.dataset.downloadtitle || 'Download';
+        const delTitle = cameraContainer?.dataset.deletetitle || 'Delete photo';
+
+        capturedPhotos.forEach((item) => {
+            const card = document.createElement('div');
+            card.className = 'photo-card';
+
+            const imgWrapper = document.createElement('div');
+            imgWrapper.className = 'photo-card-img-wrapper';
+            imgWrapper.onclick = () => {
+                lastCapturedDataUrl = item.dataUrl;
+                if (modalPreview) modalPreview.src = item.dataUrl;
+                if (albumModal) albumModal.classList.remove('show');
+                if (modal) modal.classList.add('show');
+            };
+
+            const img = document.createElement('img');
+            img.src = item.dataUrl;
+            img.alt = 'Captured Photo';
+            imgWrapper.appendChild(img);
+
+            const info = document.createElement('div');
+            info.className = 'photo-info';
+
+            const actions = document.createElement('div');
+            actions.className = 'photo-actions';
+
+            const dlBtn = document.createElement('button');
+            dlBtn.type = 'button';
+            dlBtn.className = 'icon-btn-small';
+            dlBtn.innerHTML = '⬇️';
+            dlBtn.title = dlTitle;
+            dlBtn.onclick = (e) => {
+                e.stopPropagation();
+                downloadImage(item.dataUrl);
+            };
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'icon-btn-small';
+            delBtn.innerHTML = '🗑️';
+            delBtn.title = delTitle;
+            delBtn.onclick = (e) => {
+                e.stopPropagation();
+                const idx = capturedPhotos.findIndex((p) => p.id === item.id);
+                if (idx !== -1) {
+                    capturedPhotos.splice(idx, 1);
+                    syncAlbumUi(false);
+                    renderAlbumGrid();
+                }
+            };
+
+            actions.appendChild(dlBtn);
+            actions.appendChild(delBtn);
+
+            const time = document.createElement('div');
+            time.className = 'photo-time';
+            time.textContent = item.timeText;
+
+            info.appendChild(actions);
+            info.appendChild(time);
+            card.appendChild(imgWrapper);
+            card.appendChild(info);
+            gallery.appendChild(card);
+        });
+    }
+
+    function addToGallery(dataUrl: string) {
+        const now = new Date();
+        capturedPhotos.unshift({
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            dataUrl,
+            timeText: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        syncAlbumUi(true);
+        renderAlbumGrid();
+    }
+
+    // Capture 3:4 portrait photo matching the live viewfinder WYSIWYG
     if (captureBtn && video && canvas) {
         captureBtn.addEventListener('click', () => {
             if (!video.videoWidth || !video.videoHeight) {
@@ -787,15 +1293,15 @@ const initialFilter = filters[0] || '';
 
             if (flash) {
                 flash.classList.remove('active');
-                void flash.offsetWidth; 
+                void flash.offsetWidth;
                 flash.classList.add('active');
             }
 
-            const targetWidth = 1252;
-            const targetHeight = 1890;
+            const targetWidth = 1440;
+            const targetHeight = 1920; // Exact 3:4 portrait ratio matching viewfinder
             const context = canvas.getContext('2d');
             if (!context) return;
-            
+
             canvas.width = targetWidth;
             canvas.height = targetHeight;
 
@@ -806,25 +1312,27 @@ const initialFilter = filters[0] || '';
 
             let sourceX = 0, sourceY = 0, sourceWidth = videoWidth, sourceHeight = videoHeight;
 
-            if (videoRatio > targetRatio) {
-                sourceHeight = videoHeight;
-                sourceWidth = videoHeight * targetRatio;
-                sourceX = (videoWidth - sourceWidth) / 2;
-            } else {
-                sourceWidth = videoWidth;
-                sourceHeight = videoWidth / targetRatio;
-                sourceY = (videoHeight - sourceHeight) / 2;
+            if (Math.abs(videoRatio - targetRatio) > 0.005) {
+                if (videoRatio > targetRatio) {
+                    sourceHeight = videoHeight;
+                    sourceWidth = videoHeight * targetRatio;
+                    sourceX = (videoWidth - sourceWidth) / 2;
+                } else {
+                    sourceWidth = videoWidth;
+                    sourceHeight = videoWidth / targetRatio;
+                    sourceY = (videoHeight - sourceHeight) / 2;
+                }
             }
 
             if (video.dataset.mirrored === 'true') {
                 context.translate(targetWidth, 0);
                 context.scale(-1, 1);
             }
-            
+
             context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
             context.setTransform(1, 0, 0, 1, 0, 0);
-            
-            const showModal = (dataUrl: string) => {
+
+            const finishCapture = (dataUrl: string) => {
                 lastCapturedDataUrl = dataUrl;
                 if (modalPreview) modalPreview.src = dataUrl;
                 if (modal) modal.classList.add('show');
@@ -834,62 +1342,56 @@ const initialFilter = filters[0] || '';
             if (filters.length > 0) {
                 const overlayImg = new Image();
                 overlayImg.onload = () => {
-                    context.drawImage(overlayImg, 0, 0, targetWidth, targetHeight);
-                    const dataUrl = canvas.toDataURL('image/png');
-                    showModal(dataUrl);
+                    // Match CSS: object-fit: contain; object-position: bottom center;
+                    const overlayRatio = overlayImg.naturalWidth / overlayImg.naturalHeight;
+                    let drawW = targetWidth;
+                    let drawH = targetHeight;
+                    let drawX = 0;
+                    let drawY = 0;
+                    if (overlayRatio > targetRatio) {
+                        drawW = targetWidth;
+                        drawH = targetWidth / overlayRatio;
+                        drawX = 0;
+                        drawY = targetHeight - drawH;
+                    } else {
+                        drawH = targetHeight;
+                        drawW = targetHeight * overlayRatio;
+                        drawX = (targetWidth - drawW) / 2;
+                        drawY = 0;
+                    }
+                    context.drawImage(overlayImg, drawX, drawY, drawW, drawH);
+                    finishCapture(canvas.toDataURL('image/png'));
                 };
                 overlayImg.src = filters[currentFilterIndex];
             } else {
-                const dataUrl = canvas.toDataURL('image/png');
-                showModal(dataUrl);
+                finishCapture(canvas.toDataURL('image/png'));
             }
         });
     }
 
-    function addToGallery(dataUrl: string) {
-        if (!gallery) return;
+    if (albumBtn && albumModal) {
+        albumBtn.addEventListener('click', () => {
+            renderAlbumGrid();
+            albumModal.classList.add('show');
+        });
+    }
 
-        const card = document.createElement('div');
-        card.className = 'photo-card';
-        
-        const imgWrapper = document.createElement('div');
-        imgWrapper.className = 'photo-card-img-wrapper';
-        
-        const img = document.createElement('img');
-        img.src = dataUrl;
-        imgWrapper.appendChild(img);
-        
-        const info = document.createElement('div');
-        info.className = 'photo-info';
-        
-        const actions = document.createElement('div');
-        actions.className = 'photo-actions';
-        
-        const dlBtn = document.createElement('button');
-        dlBtn.className = 'icon-btn-small';
-        dlBtn.innerHTML = '⬇️';
-        dlBtn.title = "Download screenshot";
-        dlBtn.onclick = (e) => { e.stopPropagation(); downloadImage(dataUrl); };
-        
-        const delBtn = document.createElement('button');
-        delBtn.className = 'icon-btn-small';
-        delBtn.innerHTML = '🗑️';
-        delBtn.title = "Delete photo";
-        delBtn.onclick = (e) => { e.stopPropagation(); card.remove(); };
-        
-        actions.appendChild(dlBtn);
-        actions.appendChild(delBtn);
-        
-        const time = document.createElement('div');
-        time.className = 'photo-time';
-        const now = new Date();
-        time.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        
-        info.appendChild(actions);
-        info.appendChild(time);
-        card.appendChild(imgWrapper);
-        card.appendChild(info);
-        gallery.prepend(card);
+    if (albumCloseBtn && albumModal) {
+        albumCloseBtn.addEventListener('click', () => {
+            albumModal.classList.remove('show');
+        });
+    }
+
+    if (albumModal) {
+        albumModal.addEventListener('click', (e) => {
+            if (e.target === albumModal) albumModal.classList.remove('show');
+        });
+    }
+
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) modal.classList.remove('show');
+        });
     }
 
     if (modalDownload) {
@@ -922,5 +1424,6 @@ const initialFilter = filters[0] || '';
         }
     }
 
+    syncAlbumUi(false);
     initCamera().finally(preloadFilters);
 </script>
