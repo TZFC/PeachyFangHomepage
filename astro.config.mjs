@@ -8,6 +8,7 @@ export default defineConfig({
   output: 'static',
   integrations: [
     sitemap({
+      filter: (page) => page !== 'https://peachyfang.muxiaokong.com/',
       i18n: {
         defaultLocale: 'zh',
         locales: {

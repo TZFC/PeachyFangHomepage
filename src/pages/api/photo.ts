@@ -30,7 +30,14 @@ export const GET: APIRoute = async (context) => {
     // Parse tags from filename
     const cleanName = key.replace(/\.[^/.]+$/, "");
     const tags = cleanName.split("-");
-    const formattedTags = tags.map(t => `#${t}`).join(" ");
+    const escapeXml = (str: string) =>
+      str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    const formattedTags = escapeXml(tags.map(t => `#${t}`).join(" "));
 
     // Generate a premium SVG placeholder styled with the PeachyFang palette
     const svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">
