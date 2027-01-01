@@ -13,10 +13,10 @@ const lang = getLangFromUrl(Astro.url);
 const translate = useTranslations(lang);
 ---
 
-<Layout title={`${translate('emoticonsTitle')} | ${translate('title')}`}>
+<Layout title={`${translate('emoticonsTitle')} | ${translate('title')}`} description={translate('emoticonsMetaDesc')}>
     <div class="container">
         <a href={`/${lang}/`} class="back-btn">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
             {translate('backBtn')}
         </a>
 
@@ -26,8 +26,9 @@ const translate = useTranslations(lang);
         </div>
 
         <div id="emoticons-container" class="emoticons-grid"
-             data-failed={lang === 'zh' ? '加载表情包失败，请检查 R2 绑定设置。' : 'Failed to load emoticons. Please verify R2 settings.'}
-             data-empty={lang === 'zh' ? '未在 R2 存储桶中找到表情包。' : 'No emoticons found in R2.'}
+             data-failed={translate('emoticonLoadFailed')}
+             data-empty={translate('emoticonEmpty')}
+             data-copylabel={translate('copyEmoticonLabel')}
         >
             <div class="loading-spinner">
                 <div class="spinner"></div>
@@ -36,7 +37,10 @@ const translate = useTranslations(lang);
         </div>
     </div>
 
-    <div id="toast" class="toast" data-success={translate('copySuccess')} data-linkcopied={translate('linkCopied')}>
+    <div id="toast" class="toast" role="status" aria-live="polite"
+         data-success={translate('copySuccess')}
+         data-linkcopied={translate('linkCopied')}
+         data-copyerror={translate('copyError')}>
         {translate('copySuccess')}
     </div>
 </Layout>
@@ -103,6 +107,15 @@ const translate = useTranslations(lang);
     box-shadow: 0 4px 12px rgba(170, 114, 121, 0.05);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
+    font: inherit;
+    color: var(--text-color);
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .emoticon-card:focus-visible {
+    outline: 3px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   .emoticon-card:hover {
@@ -161,6 +174,47 @@ const translate = useTranslations(lang);
         url: string;
     }
 
+    let toastHideTimer: number | null = null;
+
+    function showToast(toast: HTMLDivElement | null, message: string, isError = false) {
+        if (!toast) return;
+        if (toastHideTimer !== null) {
+            window.clearTimeout(toastHideTimer);
+            toastHideTimer = null;
+        }
+        toast.textContent = message;
+        toast.style.background = isError ? '#b91c1c' : '';
+        toast.classList.add('show');
+        toastHideTimer = window.setTimeout(() => {
+            toast.classList.remove('show');
+            toastHideTimer = null;
+        }, 2200);
+    }
+
+    async function convertBlobToPng(blob: Blob): Promise<Blob> {
+        const objectUrl = URL.createObjectURL(blob);
+        try {
+            const img = new Image();
+            img.src = objectUrl;
+            await new Promise((resolve, reject) => {
+                img.onload = resolve;
+                img.onerror = reject;
+            });
+
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth || 256;
+            canvas.height = img.naturalHeight || 256;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('Could not acquire 2D canvas context');
+            ctx.drawImage(img, 0, 0);
+            const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+            if (!pngBlob) throw new Error('Failed to encode PNG blob');
+            return pngBlob;
+        } finally {
+            URL.revokeObjectURL(objectUrl);
+        }
+    }
+
     async function fetchEmoticons() {
         const container = document.getElementById('emoticons-container') as HTMLDivElement | null;
         const toast = document.getElementById('toast') as HTMLDivElement | null;
@@ -176,78 +230,78 @@ const translate = useTranslations(lang);
             container.innerHTML = '';
             if (emoticons.length === 0) {
                 const emptyText = container.dataset.empty || "No emoticons found.";
-                container.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted);">${emptyText}</div>`;
+                const emptyEl = document.createElement('div');
+                emptyEl.style.gridColumn = '1 / -1';
+                emptyEl.style.textAlign = 'center';
+                emptyEl.style.color = 'var(--text-muted)';
+                emptyEl.textContent = emptyText;
+                container.appendChild(emptyEl);
                 return;
             }
 
+            const copyLabel = container.dataset.copylabel || 'Copy emoticon';
+
             emoticons.forEach(emo => {
-                const card = document.createElement('div');
-                card.className = 'emoticon-card';
-                card.title = 'Click to copy to clipboard';
-
                 const rawName = emo.key.split('/').pop() || emo.key;
-                const name = rawName.split('.').slice(0, -1).join('.').replace(/_/g, ' ');
+                const name = rawName.split('.').slice(0, -1).join('.').replace(/_/g, ' ') || rawName;
 
-                card.innerHTML = `
-                    <img src="${emo.url}" alt="${name}" loading="lazy" decoding="async">
-                    <div class="emoticon-name">${name}</div>
-                `;
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'emoticon-card';
+                card.title = `${copyLabel}: ${name}`;
+                card.setAttribute('aria-label', `${copyLabel}: ${name}`);
+
+                const img = document.createElement('img');
+                img.src = emo.url;
+                img.alt = name;
+                img.loading = 'lazy';
+                img.decoding = 'async';
+
+                const label = document.createElement('span');
+                label.className = 'emoticon-name';
+                label.textContent = name;
+
+                card.appendChild(img);
+                card.appendChild(label);
 
                 card.addEventListener('click', async () => {
+                    let copied = false;
                     try {
                         const imgRes = await fetch(emo.url);
+                        if (!imgRes.ok) {
+                            throw new Error(`Emoticon fetch failed: ${imgRes.status}`);
+                        }
                         const blob = await imgRes.blob();
 
-                        if (typeof ClipboardItem !== 'undefined') {
+                        if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
                             try {
-                                let copyBlob = blob;
-                                
-                                if (blob.type === 'image/svg+xml' || emo.url.includes('.svg')) {
-                                    const img = new Image();
-                                    img.src = URL.createObjectURL(blob);
-                                    await new Promise((resolve, reject) => {
-                                        img.onload = resolve;
-                                        img.onerror = reject;
-                                    });
+                                const copyBlob = blob.type === 'image/png'
+                                    ? blob
+                                    : await convertBlobToPng(blob);
 
-                                    const canvas = document.createElement('canvas');
-                                    canvas.width = img.naturalWidth;
-                                    canvas.height = img.naturalHeight;
-                                    const ctx = canvas.getContext('2d');
-                                    if (ctx) {
-                                        ctx.drawImage(img, 0, 0);
-                                        const pngBlob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/png'));
-                                        if (pngBlob) copyBlob = pngBlob;
-                                    }
-                                }
-
-                                const data = [new ClipboardItem({ [copyBlob.type]: copyBlob })];
+                                const data = [new ClipboardItem({ 'image/png': copyBlob })];
                                 await navigator.clipboard.write(data);
 
-                                if (toast) {
-                                    const successText = toast.dataset.success || 'Copied to clipboard!';
-                                    toast.innerText = successText;
-                                    toast.classList.add('show');
-                                    setTimeout(() => toast.classList.remove('show'), 2000);
-                                }
+                                showToast(toast, toast?.dataset.success || 'Copied to clipboard!');
+                                copied = true;
                                 return;
                             } catch (clipboardErr) {
                                 console.warn('ClipboardItem write failed, falling back to URL copy', clipboardErr);
                             }
                         }
-
-                        // Fallback to copying URL text
-                        const shareUrl = new URL(emo.url, window.location.origin).href;
-                        await navigator.clipboard.writeText(shareUrl);
-                        if (toast) {
-                            const linkCopiedText = toast.dataset.linkcopied || 'Link copied!';
-                            toast.innerText = linkCopiedText;
-                            toast.classList.add('show');
-                            setTimeout(() => toast.classList.remove('show'), 2000);
-                        }
-
                     } catch (err) {
-                        console.error('Failed to copy emoticon: ', err);
+                        console.warn('Image fetch/conversion failed, attempting URL copy fallback', err);
+                    }
+
+                    if (!copied) {
+                        try {
+                            const shareUrl = new URL(emo.url, window.location.origin).href;
+                            await navigator.clipboard.writeText(shareUrl);
+                            showToast(toast, toast?.dataset.linkcopied || 'Link copied!');
+                        } catch (fallbackErr) {
+                            console.error('Failed to copy emoticon and URL fallback:', fallbackErr);
+                            showToast(toast, toast?.dataset.copyerror || 'Failed to copy.', true);
+                        }
                     }
                 });
 
@@ -255,7 +309,13 @@ const translate = useTranslations(lang);
             });
         } catch (err) {
             const failedText = container.dataset.failed || "Failed to load emoticons.";
-            container.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--primary-color);">${failedText}</div>`;
+            container.innerHTML = '';
+            const errEl = document.createElement('div');
+            errEl.style.gridColumn = '1 / -1';
+            errEl.style.textAlign = 'center';
+            errEl.style.color = 'var(--primary-color)';
+            errEl.textContent = failedText;
+            container.appendChild(errEl);
             console.error(err);
         }
     }

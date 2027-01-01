@@ -1,11 +1,13 @@
 import type { APIRoute } from 'astro';
 // @ts-ignore
 import { env } from 'cloudflare:workers';
+import { listAllR2Objects, resolvePhotoEntries } from '../../lib/r2';
 
 export const prerender = false;
 
 export const GET: APIRoute = async (context) => {
   const previewStore = env?.peachy_preview_store;
+  const fullStore = env?.peachy_full_store;
 
   if (!previewStore) {
     // Local dev fallback list
@@ -19,7 +21,9 @@ export const GET: APIRoute = async (context) => {
     const mockPhotos = mockKeys.map((key) => ({
       key,
       previewUrl: `/api/photo?key=${encodeURIComponent(key)}&type=preview`,
-      fullUrl: `/api/photo?key=${encodeURIComponent(key)}&type=full`
+      fullUrl: `/api/photo?key=${encodeURIComponent(key)}&type=full`,
+      fullFilename: key,
+      hasFull: true
     }));
     return new Response(JSON.stringify(mockPhotos), {
       headers: {
@@ -38,24 +42,12 @@ export const GET: APIRoute = async (context) => {
   }
 
   try {
-    const listResult = await previewStore.list();
+    const [previewObjects, fullObjects] = await Promise.all([
+      listAllR2Objects(previewStore),
+      fullStore ? listAllR2Objects(fullStore) : Promise.resolve([]),
+    ]);
     const requestUrl = new URL(context.request.url);
-    const photos = listResult.objects.map((obj: any) => {
-      const encodedPath = '/' + obj.key.split('/').map(encodeURIComponent).join('/');
-      const previewUrl = new URL(requestUrl.origin);
-      previewUrl.hostname = 'preview.peachyfang.muxiaokong.com';
-      previewUrl.pathname = encodedPath;
-
-      const fullUrl = new URL(requestUrl.origin);
-      fullUrl.hostname = 'full.peachyfang.muxiaokong.com';
-      fullUrl.pathname = encodedPath;
-
-      return {
-        key: obj.key,
-        previewUrl: previewUrl.toString(),
-        fullUrl: fullUrl.toString()
-      };
-    });
+    const photos = resolvePhotoEntries(previewObjects, fullObjects, requestUrl.origin);
     const response = new Response(JSON.stringify(photos), {
       headers: {
         'Content-Type': 'application/json',

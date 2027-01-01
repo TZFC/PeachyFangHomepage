@@ -101,11 +101,20 @@ export const GET: APIRoute = async (context) => {
     headers.set("etag", object.httpEtag);
     headers.set("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
     
-    // Serve with correct mime type
-    if (type === 'preview') {
-      headers.set("content-type", "image/webp");
-    } else {
-      headers.set("content-type", "image/png");
+    // Serve with object metadata content-type if present, otherwise infer from key/type
+    if (!headers.get("content-type")) {
+      const lowerKey = key.toLowerCase();
+      if (lowerKey.endsWith('.webp')) {
+        headers.set("content-type", "image/webp");
+      } else if (lowerKey.endsWith('.jpg') || lowerKey.endsWith('.jpeg')) {
+        headers.set("content-type", "image/jpeg");
+      } else if (lowerKey.endsWith('.gif')) {
+        headers.set("content-type", "image/gif");
+      } else if (lowerKey.endsWith('.png')) {
+        headers.set("content-type", "image/png");
+      } else {
+        headers.set("content-type", type === 'preview' ? "image/webp" : "application/octet-stream");
+      }
     }
 
     const reqEtag = context.request.headers.get('if-none-match');

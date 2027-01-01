@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 // @ts-ignore
 import { env } from 'cloudflare:workers';
+import { buildR2PublicUrl, listAllR2Objects } from '../../lib/r2';
 
 export const prerender = false;
 
@@ -163,19 +164,14 @@ export const GET: APIRoute = async (context) => {
 
   // Handle R2 listing
   try {
-    const list = await emoticonsStore.list();
+    const objects = await listAllR2Objects(emoticonsStore);
     const requestUrl = new URL(context.request.url);
-    const emoticonFiles = list.objects
-      .filter((obj: any) => obj.key.toLowerCase().endsWith('.png') || obj.key.toLowerCase().endsWith('.webp') || obj.key.toLowerCase().endsWith('.gif'))
-      .map((obj: any) => {
-        const assetUrl = new URL(requestUrl.origin);
-        assetUrl.hostname = 'emoticons.peachyfang.muxiaokong.com';
-        assetUrl.pathname = '/' + obj.key.split('/').map(encodeURIComponent).join('/');
-        return {
-          key: obj.key,
-          url: assetUrl.toString()
-        };
-      });
+    const emoticonFiles = objects
+      .filter((obj) => obj.key.toLowerCase().endsWith('.png') || obj.key.toLowerCase().endsWith('.webp') || obj.key.toLowerCase().endsWith('.gif'))
+      .map((obj) => ({
+        key: obj.key,
+        url: buildR2PublicUrl(requestUrl.origin, 'emoticons.peachyfang.muxiaokong.com', obj.key)
+      }));
 
     const response = new Response(JSON.stringify(emoticonFiles), {
       headers: {

@@ -159,13 +159,15 @@
     justify-content: center;
     align-items: center;
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
 }
 .modal-overlay.show {
     opacity: 1;
+    visibility: visible;
     pointer-events: all;
 }
 

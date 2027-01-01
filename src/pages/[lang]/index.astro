@@ -21,7 +21,7 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
 });
 ---
 
-<Layout title={translate('title')}>
+<Layout title={translate('title')} description={translate('metaDesc')}>
   <div class="home-edge-decor" aria-hidden="true">
     <img src="/peachy_peek_right.webp" alt="" class="edge-peachy edge-peachy-right" loading="eager" decoding="async" fetchpriority="low" />
     <img src="/peachy_sneak_left.webp" alt="" class="edge-peachy edge-peachy-left" loading="eager" decoding="async" fetchpriority="low" />
@@ -176,11 +176,43 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
     let inertiaRaf: number | null = null;
     let autoSpinTimer: number | null = null;
     let isAutoSpinning = false;
+    let wantsAutoSpin = false;
+    let isStageVisible = false;
     let isExpanded = false;
     const pixelsPerFrame = 11;
+    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let prefersReducedMotion = reducedMotionQuery.matches;
 
     function normalizeIndex(idx: number): number {
       return ((idx % total) + total) % total;
+    }
+
+    function canRunAutoSpinNow(): boolean {
+      return wantsAutoSpin && !prefersReducedMotion && !document.hidden && (isStageVisible || isExpanded);
+    }
+
+    function syncAutoSpinTimer() {
+      const shouldRun = canRunAutoSpinNow();
+      isAutoSpinning = shouldRun;
+      if (autoSpinTimer !== null) {
+        window.clearInterval(autoSpinTimer);
+        autoSpinTimer = null;
+      }
+      if (spinBtn) {
+        const displayActive = wantsAutoSpin && !prefersReducedMotion;
+        spinBtn.classList.toggle('active', displayActive);
+        spinBtn.setAttribute('aria-pressed', String(displayActive));
+        const label = displayActive
+          ? (spinBtn.dataset.labelPause || 'Pause Spin')
+          : (spinBtn.dataset.labelPlay || 'Auto Spin');
+        spinBtn.textContent = displayActive ? `⏸ ${label}` : `↻ ${label}`;
+      }
+      if (shouldRun) {
+        stopInertia();
+        autoSpinTimer = window.setInterval(() => {
+          renderFrame(currentFrame + 1);
+        }, 90);
+      }
     }
 
     function markLowFrameDone(idx: number) {
@@ -189,7 +221,7 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       lowLoadedCount += 1;
       if (lowLoadedCount >= total && !allLowLoaded) {
         allLowLoaded = true;
-        if (!hasInteracted && !isAutoSpinning) {
+        if (!hasInteracted && !wantsAutoSpin && !prefersReducedMotion) {
           setAutoSpin(true, true);
         }
       }
@@ -223,9 +255,11 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
         if (hdReady[target]) return;
         hdReady[target] = true;
         hdLoadedCount += 1;
+        if (target === currentFrame) {
+          orbitImg!.src = hdFrames[target];
+        }
         if (hdLoadedCount >= total && !allHdLoaded) {
           allHdLoaded = true;
-          orbitImg!.src = hdFrames[currentFrame];
         }
       };
       img.onerror = () => {
@@ -257,7 +291,10 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       const next = normalizeIndex(idx);
       if (next === currentFrame) return;
       currentFrame = next;
-      orbitImg!.src = allHdLoaded ? hdFrames[currentFrame] : frames[currentFrame];
+      orbitImg!.src = hdReady[currentFrame] ? hdFrames[currentFrame] : frames[currentFrame];
+      if (hdPreloadStarted && !hdReady[currentFrame]) {
+        requestHdFrame(currentFrame);
+      }
       const deg = currentFrame * 10;
       if (angleBadge) angleBadge.textContent = `${deg}°`;
       stage!.setAttribute('aria-valuenow', String(deg));
@@ -279,27 +316,16 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
     }
 
     function setAutoSpin(enabled: boolean, fromAutoStart = false) {
-      isAutoSpinning = enabled;
-      if (autoSpinTimer !== null) {
-        window.clearInterval(autoSpinTimer);
-        autoSpinTimer = null;
+      if (enabled && prefersReducedMotion) {
+        wantsAutoSpin = false;
+        syncAutoSpinTimer();
+        return;
       }
-      if (spinBtn) {
-        spinBtn.classList.toggle('active', enabled);
-        const label = enabled
-          ? (spinBtn.dataset.labelPause || 'Pause Spin')
-          : (spinBtn.dataset.labelPlay || 'Auto Spin');
-        spinBtn.textContent = enabled ? `⏸ ${label}` : `↻ ${label}`;
+      wantsAutoSpin = enabled;
+      if (enabled && !fromAutoStart) {
+        markInteracted();
       }
-      if (enabled) {
-        if (!fromAutoStart) {
-          markInteracted();
-        }
-        stopInertia();
-        autoSpinTimer = window.setInterval(() => {
-          renderFrame(currentFrame + 1);
-        }, 90);
-      }
+      syncAutoSpinTimer();
     }
 
     function setExpanded(expanded: boolean) {
@@ -320,6 +346,7 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
         markInteracted();
         stage!.focus();
       }
+      syncAutoSpinTimer();
     }
 
     function runInertia() {
@@ -429,9 +456,10 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
     });
 
     if (spinBtn) {
+      spinBtn.setAttribute('aria-pressed', 'false');
       spinBtn.addEventListener('click', () => {
         markInteracted();
-        setAutoSpin(!isAutoSpinning);
+        setAutoSpin(!wantsAutoSpin);
       });
     }
 
@@ -442,7 +470,37 @@ const orbitFrames = Array.from({ length: 36 }, (_, i) => {
       });
     }
 
-    // Immediately start downloading all 36 low-res frames; auto-spin starts once all complete
-    startLowPreload();
+    document.addEventListener('visibilitychange', () => {
+      syncAutoSpinTimer();
+    });
+
+    if (typeof reducedMotionQuery.addEventListener === 'function') {
+      reducedMotionQuery.addEventListener('change', (e) => {
+        prefersReducedMotion = e.matches;
+        if (prefersReducedMotion) {
+          wantsAutoSpin = false;
+        }
+        syncAutoSpinTimer();
+      });
+    }
+
+    // Defer low-res preload until viewer nears the viewport and pause auto-spin when offscreen
+    if (section && 'IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isStageVisible = Boolean(entry && entry.isIntersecting);
+          if (isStageVisible) {
+            startLowPreload();
+          }
+          syncAutoSpinTimer();
+        },
+        { rootMargin: '200px 0px', threshold: 0.01 }
+      );
+      observer.observe(section);
+    } else {
+      isStageVisible = true;
+      startLowPreload();
+    }
   }
 </script>

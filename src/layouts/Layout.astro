@@ -8,20 +8,29 @@ interface Props {
 	title: string;
 	description?: string;
 	keywords?: string;
+	ogImage?: string;
 }
 
-const { title, description, keywords } = Astro.props;
+const { title, description, keywords, ogImage } = Astro.props;
 const lang = getLangFromUrl(Astro.url);
 const translate = useTranslations(lang);
 
 const finalDesc = description || translate('metaDesc');
 const finalKeywords = keywords || translate('metaKeywords');
 const siteUrl = "https://peachyfang.muxiaokong.com";
-const canonicalURL = new URL(Astro.url.pathname, siteUrl);
+const normalizedPath = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.url.pathname}/`;
+const canonicalURL = new URL(normalizedPath, siteUrl);
+const finalOgImage = new URL(ogImage || '/avatar_peachy.webp', siteUrl).toString();
+const ogLocale = lang === 'zh' ? 'zh_CN' : 'en_US';
+const ogLocaleAlternate = lang === 'zh' ? 'en_US' : 'zh_CN';
 
-const nextLang = lang === 'zh' ? 'en' : 'zh';
 const nextLangLabel = lang === 'zh' ? 'EN' : '简';
-const targetPath = Astro.url.pathname.replace(`/${lang}`, `/${nextLang}`);
+const langPrefixRegex = new RegExp(`^/${lang}(?=/|$)`);
+const zhPath = normalizedPath.replace(langPrefixRegex, '/zh');
+const enPath = normalizedPath.replace(langPrefixRegex, '/en');
+const zhURL = new URL(zhPath, siteUrl);
+const enURL = new URL(enPath, siteUrl);
+const targetPath = lang === 'zh' ? enPath : zhPath;
 
 const pathname = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const isHome = pathname === `/${lang}` || pathname === '/';
@@ -55,12 +64,23 @@ const schemaMarkup = {
     <meta property="og:description" content={finalDesc} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={canonicalURL} />
+    <meta property="og:image" content={finalOgImage} />
+    <meta property="og:locale" content={ogLocale} />
+    <meta property="og:locale:alternate" content={ogLocaleAlternate} />
     <link rel="canonical" href={canonicalURL} />
+    <link rel="alternate" hreflang="zh-CN" href={zhURL} />
+    <link rel="alternate" hreflang="en" href={enURL} />
+    <link rel="alternate" hreflang="x-default" href={zhURL} />
     
     <!-- Prevent dark-mode flash before first paint -->
     <script is:inline>
         (function() {
-            const savedTheme = localStorage.getItem('siteTheme');
+            let savedTheme = null;
+            try {
+                savedTheme = window.localStorage.getItem('siteTheme');
+            } catch {
+                savedTheme = null;
+            }
             const isDark = savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
             if (isDark) {
                 document.documentElement.classList.add('dark-mode');
@@ -97,8 +117,8 @@ const schemaMarkup = {
     </div>
     
     <div class="top-bar">
-        <button id="theme-toggle" class="icon-btn" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">🌙</button>
-        <a id="lang-toggle" href={targetPath} class="icon-btn" title="Switch Language" aria-label="Switch Language" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">{nextLangLabel}</a>
+        <button id="theme-toggle" type="button" class="icon-btn" title={translate('toggleTheme')} aria-label={translate('toggleTheme')}>🌙</button>
+        <a id="lang-toggle" href={targetPath} class="icon-btn" title={translate('switchLang')} aria-label={translate('switchLang')} style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">{nextLangLabel}</a>
     </div>
 
     <slot />
@@ -164,13 +184,22 @@ const schemaMarkup = {
         if (themeToggleBtn) {
             themeToggleBtn.addEventListener('click', () => {
                 isDark = !isDark;
-                localStorage.setItem('siteTheme', isDark ? 'dark' : 'light');
+                try {
+                    window.localStorage.setItem('siteTheme', isDark ? 'dark' : 'light');
+                } catch {
+                    // Ignore storage restrictions
+                }
                 applyTheme();
             });
         }
 
         // Lang switch preference (sync localStorage + cookie for server-side auto-routing)
-        const existingSavedLang = localStorage.getItem('siteLang');
+        let existingSavedLang = null;
+        try {
+            existingSavedLang = window.localStorage.getItem('siteLang');
+        } catch {
+            existingSavedLang = null;
+        }
         if (existingSavedLang && (existingSavedLang === 'zh' || existingSavedLang === 'en') && !document.cookie.includes('siteLang=')) {
             document.cookie = `siteLang=${existingSavedLang}; path=/; max-age=31536000; SameSite=Lax`;
         }
@@ -180,7 +209,11 @@ const schemaMarkup = {
             langToggleBtn.addEventListener('click', function() {
                 const href = langToggleBtn.getAttribute('href') || '';
                 const nextLangVal = new URL(href, window.location.origin).pathname.split('/')[1];
-                localStorage.setItem('siteLang', nextLangVal);
+                try {
+                    window.localStorage.setItem('siteLang', nextLangVal);
+                } catch {
+                    // Ignore storage restrictions
+                }
                 document.cookie = `siteLang=${nextLangVal}; path=/; max-age=31536000; SameSite=Lax`;
             });
         }

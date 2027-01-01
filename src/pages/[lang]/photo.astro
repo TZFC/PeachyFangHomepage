@@ -13,10 +13,10 @@ const lang = getLangFromUrl(Astro.url);
 const translate = useTranslations(lang);
 ---
 
-<Layout title={`${translate('photoTitle')} | ${translate('title')}`}>
+<Layout title={`${translate('photoTitle')} | ${translate('title')}`} description={translate('photoMetaDesc')}>
   <div class="container">
     <a href={`/${lang}/`} class="back-btn">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
       {translate('backBtn')}
     </a>
     
@@ -27,30 +27,37 @@ const translate = useTranslations(lang);
 
     <!-- Search Bar -->
     <div class="search-container">
-      <span class="search-icon">🔍</span>
-      <input type="text" id="search-bar" placeholder={translate('searchPlaceholder')} autocomplete="off" />
-      <button id="clear-search" class="clear-btn" style="display: none;">✕</button>
+      <span class="search-icon" aria-hidden="true">🔍</span>
+      <input type="text" id="search-bar" placeholder={translate('searchPlaceholder')} aria-label={translate('searchAriaLabel')} autocomplete="off" />
+      <button id="clear-search" type="button" class="clear-btn" aria-label={translate('clearSearchAriaLabel')} style="display: none;">✕</button>
     </div>
 
     <!-- Gallery Grid -->
     <div class="gallery-wrapper">
       <div id="gallery-grid" class="gallery-grid" 
-           data-labelcopy={lang === 'zh' ? '复制 PNG' : 'Copy PNG'} 
+           data-labelcopy={translate('copyPhotoBtn')} 
            data-labeldownload={lang === 'zh' ? '下载' : 'Download'}
-           data-failed={lang === 'zh' ? '加载画廊失败，请检查服务器状态。' : 'Failed to load gallery. Please verify server status.'}>
+           data-labelunavailable={translate('originalUnavailable')}
+           data-cardlabel={translate('photoCardLabel')}
+           data-failed={translate('photoLoadFailed')}>
         <div class="loading-spinner" id="loading-spinner">
           <div class="spinner"></div>
           <p>{translate('loading')}</p>
         </div>
       </div>
       <div class="no-results" id="no-results" style="display: none;">
-        <span class="no-results-icon">🍑</span>
+        <span class="no-results-icon" aria-hidden="true">🍑</span>
         <p>{translate('noItems')}</p>
       </div>
     </div>
   </div>
 
-  <div id="toast" class="toast" data-success={translate('copySuccess')} data-linkcopied={translate('linkCopied')}>
+  <div id="toast" class="toast" role="status" aria-live="polite"
+       data-success={translate('copySuccess')}
+       data-linkcopied={translate('linkCopied')}
+       data-copyerror={translate('copyError')}
+       data-downloaderror={translate('downloadError')}
+       data-unavailable={translate('originalUnavailable')}>
     {translate('copySuccess')}
   </div>
 </Layout>
@@ -121,7 +128,13 @@ const translate = useTranslations(lang);
     color: var(--text-muted);
     font-size: 1.1em;
     cursor: pointer;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 5px;
+    border-radius: 10px;
     transition: color 0.2s;
   }
   .clear-btn:hover {
@@ -176,6 +189,15 @@ const translate = useTranslations(lang);
     transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.3s, border-color 0.3s;
     aspect-ratio: 3 / 4;
     width: 100%;
+    padding: 0;
+    margin: 0;
+    display: block;
+    font: inherit;
+    text-align: left;
+  }
+  .photo-card-wrapper:focus-visible {
+    outline: 3px solid var(--primary-color);
+    outline-offset: 2px;
   }
   .photo-card-wrapper.landscape {
     aspect-ratio: 16 / 9;
@@ -242,10 +264,11 @@ const translate = useTranslations(lang);
     flex-direction: column;
     gap: 12px;
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
     z-index: 10;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease;
+    transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease, visibility 0.3s ease;
     width: calc(100% - 40px);
     max-width: 220px;
     align-items: stretch;
@@ -257,6 +280,7 @@ const translate = useTranslations(lang);
 
   .photo-card-container.selected .photo-actions-popout {
     opacity: 1;
+    visibility: visible;
     transform: translate(-50%, -50%) scale(1);
     pointer-events: all;
   }
@@ -267,6 +291,7 @@ const translate = useTranslations(lang);
 
   .action-btn {
     padding: 11px 16px;
+    min-height: 44px;
     border-radius: 10px;
     font-size: 0.92em;
     font-weight: 700;
@@ -278,8 +303,18 @@ const translate = useTranslations(lang);
     transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
     text-decoration: none;
     font-family: inherit;
-    outline: none;
     border: none;
+  }
+  .action-btn:focus-visible {
+    outline: 3px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+  .action-btn:disabled,
+  .action-btn.unavailable {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none !important;
+    box-shadow: none !important;
   }
   
   .action-btn.copy {
@@ -364,10 +399,13 @@ const translate = useTranslations(lang);
   interface PhotoItem {
     key: string;
     previewUrl: string;
-    fullUrl: string;
+    fullUrl: string | null;
+    fullFilename?: string | null;
+    hasFull?: boolean;
   }
 
   let allPhotos: PhotoItem[] = [];
+  let toastHideTimer: number | null = null;
 
   const grid = document.getElementById('gallery-grid') as HTMLDivElement | null;
   const spinner = document.getElementById('loading-spinner') as HTMLDivElement | null;
@@ -376,16 +414,64 @@ const translate = useTranslations(lang);
   const noResults = document.getElementById('no-results') as HTMLDivElement | null;
   const toast = document.getElementById('toast') as HTMLDivElement | null;
 
+  function showToast(message: string, isError = false) {
+    if (!toast) return;
+    if (toastHideTimer !== null) {
+      window.clearTimeout(toastHideTimer);
+      toastHideTimer = null;
+    }
+    toast.textContent = message;
+    toast.style.background = isError ? '#b91c1c' : '';
+    toast.classList.add('show');
+    toastHideTimer = window.setTimeout(() => {
+      toast.classList.remove('show');
+      toastHideTimer = null;
+    }, 2400);
+  }
+
+  function setCardSelected(container: HTMLElement, selected: boolean) {
+    container.classList.toggle('selected', selected);
+    const wrapper = container.querySelector<HTMLButtonElement>('.photo-card-wrapper');
+    const popout = container.querySelector<HTMLElement>('.photo-actions-popout');
+    if (wrapper) {
+      wrapper.setAttribute('aria-expanded', String(selected));
+    }
+    if (popout) {
+      popout.setAttribute('aria-hidden', String(!selected));
+      if (selected) {
+        popout.removeAttribute('inert');
+      } else {
+        popout.setAttribute('inert', '');
+      }
+    }
+  }
+
+  function dismissAllSelections(restoreFocusTo?: HTMLElement | null) {
+    document.querySelectorAll<HTMLElement>('.photo-card-container.selected').forEach((c) => {
+      setCardSelected(c, false);
+    });
+    if (restoreFocusTo) {
+      restoreFocusTo.focus();
+    }
+  }
+
   function normalizePhotos(raw: Array<string | PhotoItem>): PhotoItem[] {
     return raw.map((item) => {
       if (typeof item === 'string') {
         return {
           key: item,
           previewUrl: `/api/photo?key=${encodeURIComponent(item)}&type=preview`,
-          fullUrl: `/api/photo?key=${encodeURIComponent(item)}&type=full`
+          fullUrl: `/api/photo?key=${encodeURIComponent(item)}&type=full`,
+          fullFilename: item,
+          hasFull: true
         };
       }
-      return item;
+      return {
+        ...item,
+        fullUrl: item.fullUrl ?? null,
+        fullFilename: item.fullFilename ?? null,
+        hasFull: item.hasFull ?? Boolean(item.fullUrl)
+      };
     });
   }
 
@@ -401,7 +487,11 @@ const translate = useTranslations(lang);
       console.error(err);
       if (spinner && grid) {
         const errorMsg = grid.dataset.failed || "Failed to load gallery.";
-        spinner.innerHTML = `<p style="color:var(--primary-color);">${errorMsg}</p>`;
+        spinner.innerHTML = '';
+        const p = document.createElement('p');
+        p.style.color = 'var(--primary-color)';
+        p.textContent = errorMsg;
+        spinner.appendChild(p);
       }
     }
   }
@@ -409,7 +499,7 @@ const translate = useTranslations(lang);
   function renderPhotos(photos: PhotoItem[]) {
     if (spinner) spinner.style.display = 'none';
     if (!grid) return;
-    
+
     // Clear old photo cards (preserving spinner if hidden)
     const existingCards = grid.querySelectorAll('.photo-card-container');
     existingCards.forEach(card => card.remove());
@@ -423,152 +513,195 @@ const translate = useTranslations(lang);
 
     const labelCopy = grid.dataset.labelcopy || "Copy PNG";
     const labelDownload = grid.dataset.labeldownload || "Download";
+    const labelUnavailable = grid.dataset.labelunavailable || "Original unavailable";
+    const cardLabelPrefix = grid.dataset.cardlabel || "Show photo actions";
 
     photos.forEach((photo: PhotoItem) => {
       const filename = photo.key;
       const isLandscape = filename.includes('landscape') || filename.includes('scene') || filename.includes('beach');
-      
+      const hasFull = Boolean(photo.hasFull && photo.fullUrl);
+      const downloadName = photo.fullFilename || filename.split('/').pop() || filename;
+
       const container = document.createElement('div');
       container.className = 'photo-card-container';
       container.dataset.filename = filename;
 
-      // Extract tags
+      // Extract tags safely via DOM nodes
       const cleanName = filename.replace(/\.[^/.]+$/, "");
       const tags = cleanName.split("-");
-      const tagSpans = tags.map((tag: string) => `<span class="tag-span">${tag}</span>`).join("");
 
-      container.innerHTML = `
-        <div class="photo-card-wrapper ${isLandscape ? 'landscape' : ''}">
-          <img src="${photo.previewUrl}" alt="Preview of ${filename}" class="photo-image" loading="lazy" decoding="async" />
-          <div class="photo-tags-overlay">
-            ${tagSpans}
-          </div>
-        </div>
-        
-        <div class="photo-actions-popout">
-          <button class="action-btn copy" title="Copy preview as PNG to clipboard">
-            <span class="btn-icon">📋</span> ${labelCopy}
-          </button>
-          <a class="action-btn download" href="${photo.fullUrl}" download="${filename}" target="_blank" rel="noopener" title="Download original photo">
-            <span class="btn-icon">💾</span> ${labelDownload}
-          </a>
-        </div>
-      `;
+      const wrapper = document.createElement('button');
+      wrapper.type = 'button';
+      wrapper.className = `photo-card-wrapper${isLandscape ? ' landscape' : ''}`;
+      wrapper.setAttribute('aria-label', `${cardLabelPrefix}: ${cleanName}`);
+      wrapper.setAttribute('aria-expanded', 'false');
+
+      const img = document.createElement('img');
+      img.src = photo.previewUrl;
+      img.alt = cleanName;
+      img.className = 'photo-image';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+
+      const tagsOverlay = document.createElement('div');
+      tagsOverlay.className = 'photo-tags-overlay';
+      tags.forEach((tag) => {
+        const span = document.createElement('span');
+        span.className = 'tag-span';
+        span.textContent = tag;
+        tagsOverlay.appendChild(span);
+      });
+
+      wrapper.appendChild(img);
+      wrapper.appendChild(tagsOverlay);
+
+      const popout = document.createElement('div');
+      popout.className = 'photo-actions-popout';
+      popout.setAttribute('aria-hidden', 'true');
+      popout.setAttribute('inert', '');
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'action-btn copy';
+      copyBtn.title = labelCopy;
+      const copyIcon = document.createElement('span');
+      copyIcon.className = 'btn-icon';
+      copyIcon.setAttribute('aria-hidden', 'true');
+      copyIcon.textContent = '📋';
+      copyBtn.appendChild(copyIcon);
+      copyBtn.appendChild(document.createTextNode(` ${labelCopy}`));
+      popout.appendChild(copyBtn);
+
+      let downloadControl: HTMLAnchorElement | HTMLButtonElement;
+      if (hasFull && photo.fullUrl) {
+        const link = document.createElement('a');
+        link.className = 'action-btn download';
+        link.href = photo.fullUrl;
+        link.download = downloadName;
+        link.title = labelDownload;
+        const dlIcon = document.createElement('span');
+        dlIcon.className = 'btn-icon';
+        dlIcon.setAttribute('aria-hidden', 'true');
+        dlIcon.textContent = '💾';
+        link.appendChild(dlIcon);
+        link.appendChild(document.createTextNode(` ${labelDownload}`));
+        downloadControl = link;
+      } else {
+        const disabledBtn = document.createElement('button');
+        disabledBtn.type = 'button';
+        disabledBtn.className = 'action-btn download unavailable';
+        disabledBtn.disabled = true;
+        disabledBtn.setAttribute('aria-disabled', 'true');
+        disabledBtn.title = labelUnavailable;
+        disabledBtn.textContent = labelUnavailable;
+        downloadControl = disabledBtn;
+      }
+      popout.appendChild(downloadControl);
+
+      container.appendChild(wrapper);
+      container.appendChild(popout);
+
+      // Prevent clicks inside popout from dismissing via document click
+      popout.addEventListener('click', (e) => e.stopPropagation());
 
       // Handle card selection / activation
-      const wrapper = container.querySelector('.photo-card-wrapper') as HTMLDivElement | null;
-      if (wrapper) {
-        wrapper.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const wasSelected = container.classList.contains('selected');
-          
-          // Remove selection from all other containers
-          document.querySelectorAll('.photo-card-container').forEach(c => {
-            c.classList.remove('selected');
-          });
-
-          if (!wasSelected) {
-            container.classList.add('selected');
-          }
-        });
-      }
+      wrapper.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wasSelected = container.classList.contains('selected');
+        dismissAllSelections();
+        if (!wasSelected) {
+          setCardSelected(container, true);
+          copyBtn.focus();
+        }
+      });
 
       // Handle copy to clipboard click
-      const copyBtn = container.querySelector('.action-btn.copy') as HTMLButtonElement | null;
-      if (copyBtn) {
-        copyBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          copyBtn.disabled = true;
-          const originalText = copyBtn.innerHTML;
-          copyBtn.innerHTML = `<span class="btn-icon">⏳</span> ...`;
+      copyBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        copyBtn.disabled = true;
+        const originalNodes = Array.from(copyBtn.childNodes).map((n) => n.cloneNode(true));
+        copyBtn.textContent = '⏳ ...';
+        let previewObjectUrl: string | null = null;
 
-          try {
-            const res = await fetch(photo.previewUrl);
-            const blob = await res.blob();
+        try {
+          const res = await fetch(photo.previewUrl);
+          if (!res.ok) throw new Error(`Preview fetch failed: ${res.status}`);
+          const blob = await res.blob();
 
-            const img = new Image();
-            img.src = URL.createObjectURL(blob);
-            await new Promise((resolve, reject) => {
-              img.onload = resolve;
-              img.onerror = reject;
-            });
+          previewObjectUrl = URL.createObjectURL(blob);
+          const previewImg = new Image();
+          previewImg.src = previewObjectUrl;
+          await new Promise((resolve, reject) => {
+            previewImg.onload = resolve;
+            previewImg.onerror = reject;
+          });
 
-            const canvas = document.createElement('canvas');
-            canvas.width = img.naturalWidth;
-            canvas.height = img.naturalHeight;
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.drawImage(img, 0, 0);
-
-              canvas.toBlob(async (pngBlob) => {
-                if (!pngBlob) throw new Error("Canvas PNG generation failed");
-                try {
-                  await navigator.clipboard.write([
-                    new ClipboardItem({
-                      'image/png': pngBlob
-                    })
-                  ]);
-                  
-                  const successText = toast?.dataset.success || "Copied to clipboard!";
-                  if (toast) {
-                    toast.innerText = successText;
-                    toast.classList.add('show');
-                    setTimeout(() => toast.classList.remove('show'), 2000);
-                  }
-
-                  copyBtn.innerHTML = originalText;
-                  copyBtn.disabled = false;
-                  container.classList.remove('selected');
-                } catch (err) {
-                  console.error("Clipboard API write failed:", err);
-                  copyBtn.innerHTML = `<span class="btn-icon">❌</span>`;
-                  setTimeout(() => {
-                    copyBtn.innerHTML = originalText;
-                    copyBtn.disabled = false;
-                  }, 2000);
-                }
-              }, 'image/png');
-            } else {
-              throw new Error("Could not get 2D context");
-            }
-
-          } catch (err) {
-            console.error("Error loading/copying photo:", err);
-            copyBtn.innerHTML = `<span class="btn-icon">❌</span>`;
-            setTimeout(() => {
-              copyBtn.innerHTML = originalText;
-              copyBtn.disabled = false;
-            }, 2000);
+          const canvas = document.createElement('canvas');
+          canvas.width = previewImg.naturalWidth;
+          canvas.height = previewImg.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            throw new Error("Could not get 2D context");
           }
-        });
-      }
+          ctx.drawImage(previewImg, 0, 0);
+
+          const pngBlob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, 'image/png')
+          );
+          if (!pngBlob) throw new Error("Canvas PNG generation failed");
+
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': pngBlob })
+          ]);
+
+          showToast(toast?.dataset.success || "Copied to clipboard!");
+          setCardSelected(container, false);
+        } catch (err) {
+          console.error("Error loading/copying photo:", err);
+          showToast(toast?.dataset.copyerror || "Failed to copy.", true);
+        } finally {
+          if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+          }
+          copyBtn.replaceChildren(...originalNodes);
+          copyBtn.disabled = false;
+        }
+      });
 
       // Handle cross-origin full-res download via blob so browser downloads instead of navigating
-      const downloadLink = container.querySelector('.action-btn.download') as HTMLAnchorElement | null;
-      if (downloadLink) {
-        downloadLink.addEventListener('click', async (e) => {
+      if (hasFull && photo.fullUrl && downloadControl instanceof HTMLAnchorElement) {
+        const fullUrl = photo.fullUrl;
+        downloadControl.addEventListener('click', async (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const originalHtml = downloadLink.innerHTML;
-          downloadLink.innerHTML = `<span class="btn-icon">⏳</span> ...`;
+          const originalNodes = Array.from(downloadControl.childNodes).map((n) => n.cloneNode(true));
+          downloadControl.textContent = '⏳ ...';
+          let blobUrl: string | null = null;
           try {
-            const res = await fetch(photo.fullUrl);
-            if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+            const res = await fetch(fullUrl);
+            if (!res.ok) {
+              const unavailableMsg = toast?.dataset.unavailable || "Original unavailable";
+              showToast(res.status === 404 ? unavailableMsg : (toast?.dataset.downloaderror || "Download failed."), true);
+              return;
+            }
             const blob = await res.blob();
-            const blobUrl = URL.createObjectURL(blob);
+            blobUrl = URL.createObjectURL(blob);
             const tempLink = document.createElement('a');
             tempLink.href = blobUrl;
-            tempLink.download = filename;
+            tempLink.download = downloadName;
             document.body.appendChild(tempLink);
             tempLink.click();
             document.body.removeChild(tempLink);
-            setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-            container.classList.remove('selected');
+            setCardSelected(container, false);
           } catch (err) {
-            console.warn("Blob download failed, opening original URL:", err);
-            window.open(photo.fullUrl, '_blank', 'noopener');
+            console.error("Blob download failed:", err);
+            showToast(toast?.dataset.downloaderror || "Download failed.", true);
           } finally {
-            downloadLink.innerHTML = originalHtml;
+            if (blobUrl) {
+              const urlToRevoke = blobUrl;
+              window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 1000);
+            }
+            downloadControl.replaceChildren(...originalNodes);
           }
         });
       }
@@ -588,7 +721,7 @@ const translate = useTranslations(lang);
       return;
     }
 
-    if (clearBtn) clearBtn.style.display = 'block';
+    if (clearBtn) clearBtn.style.display = 'inline-flex';
     const terms = query.split(/\s+/).filter(t => t.length > 0);
 
     const filtered = allPhotos.filter((photo: PhotoItem) => {
@@ -602,11 +735,19 @@ const translate = useTranslations(lang);
     renderPhotos(filtered);
   }
 
-  // Global click handler to dismiss selection when clicking outside
+  // Global click & Escape handlers to dismiss selection
   document.addEventListener('click', () => {
-    document.querySelectorAll('.photo-card-container').forEach(c => {
-      c.classList.remove('selected');
-    });
+    dismissAllSelections();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const selected = document.querySelector<HTMLElement>('.photo-card-container.selected');
+      if (selected) {
+        const trigger = selected.querySelector<HTMLButtonElement>('.photo-card-wrapper');
+        dismissAllSelections(trigger);
+      }
+    }
   });
 
   if (searchInput) {
@@ -617,6 +758,7 @@ const translate = useTranslations(lang);
     clearBtn.addEventListener('click', () => {
       if (searchInput) searchInput.value = "";
       filterPhotos();
+      searchInput?.focus();
     });
   }
 

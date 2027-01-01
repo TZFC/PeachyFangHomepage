@@ -22,7 +22,11 @@ function getCookieValue(cookieHeader: string | null, name: string): string | nul
   for (const part of cookies) {
     const [k, ...rest] = part.trim().split('=');
     if (k === name) {
-      return decodeURIComponent(rest.join('='));
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return null;
+      }
     }
   }
   return null;
